@@ -31,7 +31,7 @@ cmake --build build
 - Schema support is implemented for `string`, `int`, `float`, `bool`, `list`, and `table`, including `required`, `default`, `min`/`max`, `of`, `one_of`, nested `fields`, lists of tables, and `allow_unknown`.
 - `load_verified` returns the validated document with defaults applied. `load_model<T>` additionally calls `from_value<T>`. Schema and validation failures are returned as `diagnostics`; parser failures are a single `diagnostic` wrapped into that vector.
 - The CLI is `example <schema.orchard> <document.orchard>` and prints `render_all` diagnostics on failure.
-- There is no CI or formatter configuration yet.
+- CI lives at `.github/workflows/ci.yml` and runs build, tests, and install on Linux, macOS, and Windows. There is no formatter configuration yet.
 
 ## Implementation conventions
 
@@ -40,4 +40,4 @@ cmake --build build
 - `value::kind()` maps directly to the variant index in `value.hpp`; do not reorder the variant alternatives. The default `value` is an empty table.
 - `table` preserves insertion order and rejects duplicate keys on insert. Writing requires a table root, identifier keys, and finite floats.
 - `load_path` rejects paths whose extension is not exactly `.orchard`.
-- Library code is compiled with `-Wall -Wextra -Wpedantic -Wconversion`; keep new code warning-clean. There is no clang-format, linter, or CI config in the repo—match the existing 2-space style.
+- Library code is compiled with `-Wall -Wextra -Wpedantic -Wconversion`; keep new code warning-clean. There is no clang-format or linter config; match the existing 2-space style.

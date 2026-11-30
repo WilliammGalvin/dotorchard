@@ -1,5 +1,7 @@
 # dot.orchard
 
+[![CI](https://github.com/WilliammGalvin/dotorchard/actions/workflows/ci.yml/badge.svg)](https://github.com/WilliammGalvin/dotorchard/actions/workflows/ci.yml)
+
 `dot.orchard` is a human-readable file format for storing data,
 in the same space as TOML and JSON. Files use the `.orchard` extension.
 
@@ -255,17 +257,25 @@ if (has_errors(errors)) {
 
 ## Building project
 
-From root directory:
+Requires CMake 3.23+ and a C++23 compiler. From the root directory:
 
 ```sh
 cmake -B build
 cmake --build build
+ctest --test-dir build --output-on-failure
 ./build/example/example example/cherry.schema.orchard example/cherry.orchard
 ```
 
 The example CLI takes the schema first and the document second. On success it
 prints the verified model; on failure it prints all parse, schema, and validation
 diagnostics with source snippets and exits nonzero.
+
+### Current limitations
+
+- No `null`, date/time, or multiline string types.
+- Comments and original formatting are not preserved when writing.
+- Syntax parsing stops at the first error.
+- Typed conversion is handwritten; there is no schema-to-struct code generation.
 
 To use it from another CMake project:
 
