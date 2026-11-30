@@ -1,13 +1,19 @@
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <expected>
+#include <iomanip>
+#include <limits>
+#include <locale>
 #include <orchard/dot/base/diagnostic.hpp>
 #include <orchard/dot/model/value.hpp>
 #include <orchard/dot/syntax/parser.hpp>
 #include <orchard/dot/syntax/writer.hpp>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace orchard::dot {
 
@@ -35,6 +41,27 @@ bool is_identifier(std::string_view s) {
 
 bool is_scalar(const value &v) {
   return v.kind() != value_type::list && v.kind() != value_type::table;
+}
+
+std::string format_double_fallback(double value) {
+  std::ostringstream out;
+  out.imbue(std::locale::classic());
+  out << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
+  return out.str();
+}
+
+std::string format_double(double value) {
+#if defined(_LIBCPP_VERSION)
+  // libc++ does not currently provide floating-point std::to_chars.
+  return format_double_fallback(value);
+#else
+  char buf[40];
+  const auto result = std::to_chars(buf, buf + sizeof(buf), value);
+  if (result.ec != std::errc{})
+    return format_double_fallback(value);
+
+  return std::string(buf, result.ptr);
+#endif
 }
 
 class writer {
@@ -124,12 +151,10 @@ private:
         return std::unexpected(
             make_error(diag_code::non_finite_float, v.span()));
 
-      char buf[40];
-      const auto res = std::to_chars(buf, buf + sizeof(buf), d);
-      const std::string_view s(buf, static_cast<std::size_t>(res.ptr - buf));
+      const std::string s = format_double(d);
       out += s;
 
-      if (s.find_first_of(".eE") == std::string_view::npos)
+      if (s.find_first_of(".eE") == std::string::npos)
         out += ".0";
 
       return {};
