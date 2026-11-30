@@ -15,7 +15,7 @@ namespace orchard::dot {
 class value;
 struct entry;
 
-using list = std::vector<value>;
+using value_list = std::vector<value>;
 
 enum class value_type : std::uint8_t {
   boolean,
@@ -25,8 +25,6 @@ enum class value_type : std::uint8_t {
   list,
   table,
 };
-
-[[nodiscard]] std::string_view type_name(value_type type) noexcept;
 
 class table {
 public:
@@ -38,6 +36,15 @@ public:
     entry *where;
     bool inserted;
   };
+
+  table();
+  ~table();
+
+  table(const table &);
+  table(table &&) noexcept;
+
+  table &operator=(const table &);
+  table &operator=(table &&) noexcept;
 
   [[nodiscard]] insert_result insert(entry &&e);
 
@@ -65,19 +72,21 @@ public:
   [[nodiscard]] const_iterator begin() const noexcept;
   [[nodiscard]] const_iterator end() const noexcept;
 
+  friend bool operator==(const table &a, const table &b);
+
 private:
   container _entries;
 };
 
-[[nodiscard]] bool operator==(const table &a, const table &b);
-
 class value {
 public:
   using storage =
-      std::variant<bool, std::int64_t, double, std::string, list, table>;
+      std::variant<bool, std::int64_t, double, std::string, value_list, table>;
 
+  // default value is empty table
   value() : _data(std::in_place_type<table>) {}
 
+  // other constructors
   value(bool v) noexcept : _data(v) {}
 
   template <std::integral I>
@@ -92,9 +101,11 @@ public:
 
   value(const char *v) : _data(std::string(v)) {}
 
-  value(list v) : _data(std::move(v)) {}
+  value(value_list v) : _data(std::move(v)) {}
 
   value(table v) : _data(std::move(v)) {}
+
+  // ----
 
   [[nodiscard]] value_type kind() const noexcept {
     return static_cast<value_type>(_data.index());
@@ -143,9 +154,11 @@ public:
     return get_if<std::string>();
   }
 
-  [[nodiscard]] const list *as_list() const noexcept { return get_if<list>(); }
+  [[nodiscard]] const value_list *as_list() const noexcept {
+    return get_if<value_list>();
+  }
 
-  [[nodiscard]] list *as_list() noexcept { return get_if<list>(); }
+  [[nodiscard]] value_list *as_list() noexcept { return get_if<value_list>(); }
 
   [[nodiscard]] const table *as_table() const noexcept {
     return get_if<table>();
@@ -157,9 +170,7 @@ public:
 
   [[nodiscard]] storage &data() noexcept { return _data; }
 
-  friend bool operator==(const value &a, const value &b) {
-    return a._data == b._data;
-  }
+  friend bool operator==(const value &a, const value &b);
 
 private:
   storage _data;
@@ -172,16 +183,29 @@ struct entry {
   source_span key_span{};
 };
 
+[[nodiscard]] inline bool operator==(const value &a, const value &b) {
+  return a._data == b._data;
+}
+
 [[nodiscard]] inline bool operator==(const entry &a, const entry &b) {
   return a.key == b.key && a.val == b.val;
 }
 
-inline std::size_t table::size() const noexcept { return _entries.size(); }
+[[nodiscard]] inline bool operator==(const table &a, const table &b) {
+  return a._entries == b._entries;
+}
 
+inline table::table() = default;
+inline table::~table() = default;
+inline table::table(const table &) = default;
+inline table::table(table &&) noexcept = default;
+inline table &table::operator=(const table &) = default;
+inline table &table::operator=(table &&) noexcept = default;
+
+inline std::size_t table::size() const noexcept { return _entries.size(); }
 inline bool table::empty() const noexcept { return _entries.empty(); }
 
 inline table::iterator table::begin() noexcept { return _entries.begin(); }
-
 inline table::iterator table::end() noexcept { return _entries.end(); }
 
 inline table::const_iterator table::begin() const noexcept {
@@ -191,5 +215,7 @@ inline table::const_iterator table::begin() const noexcept {
 inline table::const_iterator table::end() const noexcept {
   return _entries.end();
 }
+
+[[nodiscard]] std::string_view type_name(value_type type) noexcept;
 
 } // namespace orchard::dot

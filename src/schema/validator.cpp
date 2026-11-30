@@ -1,0 +1,220 @@
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <orchard/dot/schema/validator.hpp>
+#include <string>
+#include <string_view>
+
+namespace orchard::dot {
+
+namespace {
+
+std::string path_join(std::string_view prefix, std::string_view name) {
+  if (prefix.empty())
+    return std::string(name);
+
+  return std::string(prefix) + "." + std::string(name);
+}
+
+std::string display_path(std::string_view path) {
+  if (path.empty())
+    return "document";
+
+  return "'" + std::string(path) + "'";
+}
+
+void add_type_mismatch(diagnostics &out, const value &v,
+                       schema_type expected, std::string_view path) {
+  out.push_back(make_error(
+      diag_code::type_mismatch, v.span(),
+      display_path(path) + ": expected " +
+          std::string(schema_type_name(expected)) + ", found " +
+          std::string(type_name(v.kind()))));
+}
+
+void validate_fields(const table &tbl, const std::vector<field_schema> &fields,
+                     bool allow_unknown, source_span table_span,
+                     std::string_view prefix, diagnostics &out);
+
+void validate_scalar(const value &v, const field_schema &field,
+                     std::string_view path, diagnostics &out) {
+  if (!field.one_of.empty() &&
+      !std::ranges::any_of(field.one_of,
+                           [&](const value &allowed) { return allowed == v; })) {
+    out.push_back(make_error(
+        diag_code::not_one_of, v.span(),
+        display_path(path) + " is not one of the allowed values"));
+  }
+
+  if (field.type == schema_type::integer) {
+    const auto number = *v.as_int();
+
+    if (field.min) {
+      if (const auto *min = field.min->as_int(); min && number < *min) {
+        out.push_back(make_error(
+            diag_code::out_of_range, v.span(),
+            display_path(path) + " is below minimum " +
+                std::to_string(*min)));
+      }
+    }
+
+    if (field.max) {
+      if (const auto *max = field.max->as_int(); max && number > *max) {
+        out.push_back(make_error(
+            diag_code::out_of_range, v.span(),
+            display_path(path) + " is above maximum " +
+                std::to_string(*max)));
+      }
+    }
+  }
+
+  if (field.type == schema_type::floating) {
+    const auto number = *v.as_float();
+    double bound = 0.0;
+
+    if (field.min) {
+      if (const auto *min = field.min->as_float()) {
+        bound = *min;
+      } else if (const auto *min_int = field.min->as_int()) {
+        bound = static_cast<double>(*min_int);
+      } else {
+        return;
+      }
+
+      if (number < bound) {
+        out.push_back(make_error(
+            diag_code::out_of_range, v.span(),
+            display_path(path) + " is below minimum " +
+                std::to_string(bound)));
+      }
+    }
+
+    if (field.max) {
+      if (const auto *max = field.max->as_float()) {
+        bound = *max;
+      } else if (const auto *max_int = field.max->as_int()) {
+        bound = static_cast<double>(*max_int);
+      } else {
+        return;
+      }
+
+      if (number > bound) {
+        out.push_back(make_error(
+            diag_code::out_of_range, v.span(),
+            display_path(path) + " is above maximum " +
+                std::to_string(bound)));
+      }
+    }
+  }
+}
+
+void validate_value(const value &v, const field_schema &field,
+                    std::string_view path, diagnostics &out) {
+  if (!matches(field.type, v.kind())) {
+    add_type_mismatch(out, v, field.type, path);
+    return;
+  }
+
+  if (field.type == schema_type::list) {
+    if (field.element_type) {
+      const auto *items = v.as_list();
+      for (std::size_t i = 0; i < items->size(); ++i) {
+        if (!matches(*field.element_type, (*items)[i].kind())) {
+          const std::string item_path =
+              std::string(path) + "[" + std::to_string(i) + "]";
+          add_type_mismatch(out, (*items)[i], *field.element_type, item_path);
+        }
+      }
+    }
+
+    return;
+  }
+
+  if (field.type == schema_type::table) {
+    const auto *tbl = v.as_table();
+    validate_fields(*tbl, field.fields, field.allow_unknown, v.span(), path,
+                    out);
+    return;
+  }
+
+  validate_scalar(v, field, path, out);
+}
+
+void validate_fields(const table &tbl, const std::vector<field_schema> &fields,
+                     bool allow_unknown, source_span table_span,
+                     std::string_view prefix, diagnostics &out) {
+  for (const auto &field : fields) {
+    const std::string path = path_join(prefix, field.name);
+    const value *found = tbl.get(field.name);
+
+    if (!found) {
+      if (field.required && !field.default_value) {
+        out.push_back(make_error(diag_code::missing_key, table_span,
+                                 "missing required key '" + path + "'"));
+      }
+
+      continue;
+    }
+
+    validate_value(*found, field, path, out);
+  }
+
+  if (!allow_unknown) {
+    for (const auto &entry : tbl) {
+      if (find_field(fields, entry.key))
+        continue;
+
+      const source_span span =
+          entry.key_span.has_file() ? entry.key_span : table_span;
+      const std::string path = path_join(prefix, entry.key);
+      out.push_back(make_error(diag_code::unknown_key, span,
+                               "unknown key '" + path + "'"));
+    }
+  }
+}
+
+void apply_fields(table &tbl, const std::vector<field_schema> &fields) {
+  for (const auto &field : fields) {
+    if (auto *existing = tbl.find(field.name)) {
+      if (field.type == schema_type::table) {
+        if (auto *nested = existing->val.as_table())
+          apply_fields(*nested, field.fields);
+      }
+
+      continue;
+    }
+
+    if (!field.default_value)
+      continue;
+
+    auto result =
+        tbl.insert(entry{field.name, *field.default_value, field.span});
+    if (!result.inserted || field.type != schema_type::table)
+      continue;
+
+    if (auto *nested = result.where->val.as_table())
+      apply_fields(*nested, field.fields);
+  }
+}
+
+} // namespace
+
+void apply_defaults(value &doc, const schema &s) {
+  if (auto *tbl = doc.as_table())
+    apply_fields(*tbl, s.fields());
+}
+
+diagnostics validate(const value &doc, const schema &s) {
+  diagnostics out;
+
+  const auto *tbl = doc.as_table();
+  if (!tbl) {
+    add_type_mismatch(out, doc, schema_type::table, "");
+    return out;
+  }
+
+  validate_fields(*tbl, s.fields(), s.allow_unknown(), doc.span(), "", out);
+  return out;
+}
+
+} // namespace orchard::dot

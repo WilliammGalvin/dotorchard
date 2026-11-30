@@ -38,7 +38,7 @@ std::string_view source_file::line_text(std::uint32_t line) const noexcept {
 
   const auto begin = _line_starts[line - 1];
   auto end = line < _line_starts.size()
-                 ? _line_starts[line] - 1 // drop '\n'
+                 ? _line_starts[line] - 1
                  : static_cast<std::uint32_t>(_text.size());
 
   if (end > begin && _text[end - 1] == '\r')

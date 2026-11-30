@@ -1,10 +1,10 @@
-#include "orchard/dot/syntax/token_type.hpp"
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <orchard/dot/base/diagnostic.hpp>
 #include <orchard/dot/syntax/parser.hpp>
+#include <orchard/dot/syntax/token_type.hpp>
 #include <span>
 #include <string>
 
@@ -205,7 +205,7 @@ private:
     if (auto depth = _check_depth(); !depth)
       return std::unexpected(std::move(depth.error()));
 
-    list items;
+    value_list items;
     while (!_at(token_type::right_bracket)) {
       if (_at(token_type::eof))
         return std::unexpected(

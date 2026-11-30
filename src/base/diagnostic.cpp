@@ -206,6 +206,8 @@ void append_snippet(std::string &out, source_span span, const source_map &map) {
   if (cut_left)
     out += "...";
 
+  out += line.substr(start, stop - start);
+
   if (cut_right)
     out += "...";
 

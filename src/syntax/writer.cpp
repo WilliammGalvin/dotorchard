@@ -169,7 +169,7 @@ private:
     return _append_scalar(_out, v);
   }
 
-  status _list_text(const list &lst, const value &self, int level,
+  status _list_text(const value_list &lst, const value &self, int level,
                     std::size_t prefix) {
     if (lst.empty()) {
       _out += "[]";

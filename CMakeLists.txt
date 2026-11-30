@@ -6,6 +6,7 @@ project(orchard-dot
   LANGUAGES CXX)
 
 option(ORCHARD_DOT_INSTALL "Generate install rules" ${PROJECT_IS_TOP_LEVEL})
+option(ORCHARD_DOT_BUILD_TESTS "Build orchard-dot tests" ${PROJECT_IS_TOP_LEVEL})
 option(ORCHARD_DOT_BUILD_EXAMPLES "Build orchard-dot examples" ${PROJECT_IS_TOP_LEVEL})
 
 include(GNUInstallDirs)
@@ -33,6 +34,11 @@ add_subdirectory(src)
 
 if(ORCHARD_DOT_BUILD_EXAMPLES)
   add_subdirectory(example)
+endif()
+
+if(ORCHARD_DOT_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
 endif()
 
 if(ORCHARD_DOT_INSTALL)

@@ -1,0 +1,64 @@
+fields {
+  name {
+    type = "string";
+    required = true;
+  }
+
+  version {
+    type = "int";
+    required = true;
+  }
+
+  opt_level {
+    type = "int";
+    min = 0;
+    max = 3;
+    default = 2;
+  }
+
+  pure {
+    type = "bool";
+    default = true;
+  }
+
+  ratio {
+    type = "float";
+    min = 0.0;
+    max = 1.0;
+  }
+
+  features {
+    type = "list";
+    of = "string";
+  }
+
+  target {
+    type = "table";
+    fields {
+      cpu {
+        type = "string";
+        required = true;
+      }
+
+      flags {
+        type = "list";
+        of = "string";
+      }
+    }
+  }
+
+  deps {
+    type = "table";
+    fields {
+      petal {
+        type = "table";
+        fields {
+          path {
+            type = "string";
+            required = true;
+          }
+        }
+      }
+    }
+  }
+}

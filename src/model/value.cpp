@@ -74,8 +74,4 @@ bool table::erase(std::string_view key) {
   return true;
 }
 
-bool operator==(const table &a, const table &b) {
-  return std::equal(a.begin(), a.end(), b.begin(), b.end());
-}
-
 } // namespace orchard::dot

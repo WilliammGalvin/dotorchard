@@ -71,6 +71,7 @@ struct diagnostic {
 using diagnostics = std::vector<diagnostic>;
 
 [[nodiscard]] std::string_view code_name(diag_code code) noexcept;
+
 [[nodiscard]] std::string_view default_message(diag_code code) noexcept;
 
 [[nodiscard]] diagnostic make_error(diag_code code, source_span span);

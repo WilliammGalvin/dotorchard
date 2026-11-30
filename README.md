@@ -9,7 +9,7 @@ and the petal library.
 
 ## Overview
 
-This project is a C++ 23 library for creating, parsing, and writing
+This project is a C++ 23 library for creating, parsing, writing, and verifying
 `.orchard` files efficiently and conveniently.
 
 Everything is hand-rolled, with no third-party dependencies. There are
@@ -26,7 +26,8 @@ Serializes a document back out as an `.orchard` file.
 
 **Verifier**
 Checks that a document has the structure it is supposed
-to have, using a schema written as an `.orchard` file.
+to have, using a schema written as an `.orchard` file, and can apply
+schema defaults before converting the document into a typed model.
 
 ## Format
 
@@ -127,6 +128,9 @@ convert_result<target_cfg> from_value(tag<target_cfg>, const value &v) {
 auto cfg = load_as<target_cfg>(map, "target.orchard");
 ```
 
+`load_as<T>` converts without a schema. Use `load_model<T>` in the schema
+section below when the document should be verified first.
+
 ### Write a document
 
 ```cpp
@@ -138,12 +142,14 @@ using namespace orchard::dot;
 
 value cfg = table{}
   .set("name", "cherry")
-  .set("features", list{"bar", "foo"});
+  .set("features", value_list{"bar", "foo"});
 
 auto text = write(cfg);
 ```
 
 ### Validate with a schema
+
+Schemas are ordinary `.orchard` files rooted at a `fields` table:
 
 ```JSON
 fields {
@@ -161,19 +167,73 @@ fields {
     type = "list";
     of = "string";
   }
+  target {
+    type = "table";
+    fields {
+      cpu {
+        type = "string";
+        required = true;
+      }
+    }
+  }
 }
 ```
+
+Supported field keys are `type`, `required`, `default`, `min`, `max`, `of`,
+`one_of`, `fields`, and `allow_unknown`. Supported types are `string`, `int`,
+`float`, `bool`, `list`, and `table`. Unknown document keys are errors unless
+the containing schema/table sets `allow_unknown = true`. Lists of tables are not
+supported yet.
+
+The one-way file-to-model pipeline loads both files, applies defaults, validates,
+and returns the verified document:
 
 ```cpp
 #include <orchard/dot.hpp>
 
 using namespace orchard::dot;
 
-...
+source_map map;
+auto doc = load_verified(map, "cherry.orchard", "cherry.schema.orchard");
+if (!doc) {
+  std::cerr << render_all(doc.error(), map);
+  return 1;
+}
+```
 
+Use `load_model<T>` to validate and convert in one step using your existing
+`from_value<T>` overload:
+
+```cpp
+auto cfg = load_model<target_cfg>(map, "target.orchard",
+                                  "target.schema.orchard");
+if (!cfg) {
+  std::cerr << render_all(cfg.error(), map);
+  return 1;
+}
+```
+
+The lower-level steps are also public:
+
+```cpp
 auto schema = load_schema(map, "cherry.schema.orchard");
+if (!schema) {
+  std::cerr << render_all(schema.error(), map);
+  return 1;
+}
+
+auto doc = load_path(map, "cherry.orchard");
+if (!doc) {
+  std::cerr << render(doc.error(), map);
+  return 1;
+}
+
 apply_defaults(*doc, *schema);
 auto errors = validate(*doc, *schema);
+if (has_errors(errors)) {
+  std::cerr << render_all(errors, map);
+  return 1;
+}
 ```
 
 ## Building project
@@ -183,8 +243,12 @@ From root directory:
 ```sh
 cmake -B build
 cmake --build build
-./build/example/example example/cherry.orchard
+./build/example/example example/cherry.schema.orchard example/cherry.orchard
 ```
+
+The example CLI takes the schema first and the document second. On success it
+prints the verified model; on failure it prints all parse, schema, and validation
+diagnostics with source snippets and exits nonzero.
 
 To use it from another CMake project:
 

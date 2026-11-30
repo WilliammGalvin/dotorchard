@@ -18,6 +18,8 @@ struct line_col {
 
 class source_file {
 public:
+  using text_index = std::uint32_t;
+
   source_file(std::string name, std::string text);
 
   source_file(const source_file &) = delete;
@@ -32,12 +34,12 @@ public:
     return _line_starts.size();
   }
 
-  [[nodiscard]] line_col locate(std::uint32_t offset) const noexcept;
+  [[nodiscard]] line_col locate(text_index offset) const noexcept;
 
   [[nodiscard]] std::string_view line_text(std::uint32_t line) const noexcept;
 
-  [[nodiscard]] std::string_view slice(std::uint32_t begin,
-                                       std::uint32_t end) const noexcept;
+  [[nodiscard]] std::string_view slice(text_index begin,
+                                       text_index end) const noexcept;
 
   [[nodiscard]] std::string_view slice(source_span span) const noexcept {
     return slice(span.begin, span.end);
@@ -46,7 +48,7 @@ public:
 private:
   std::string _name;
   std::string _text;
-  std::vector<std::uint32_t> _line_starts;
+  std::vector<text_index> _line_starts;
 };
 
 class source_map {
