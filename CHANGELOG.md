@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 - 2026-11-30
+
+### Fixed
+
+- Floating-point parsing and writing on libc++ platforms, including macOS.
+- Added regression coverage for out-of-range floating-point literals.
+
 ## 0.2.0 - 2026-11-30
 
 ### Added
