@@ -36,3 +36,7 @@ add_subdirectory(model)
 add_subdirectory(schema)
 add_subdirectory(syntax)
 add_subdirectory(integration)
+
+if(TARGET orchard_codegen)
+  add_subdirectory(codegen)
+endif()

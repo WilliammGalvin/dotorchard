@@ -272,6 +272,34 @@ if (has_errors(errors)) {
 }
 ```
 
+### Generate structs from a schema
+
+The `orchard-dot-gen` tool generates C++ structs and matching `from_value<T>`
+overloads:
+
+```sh
+./build/tools/gen/orchard-dot-gen example/cherry.schema.orchard \
+  --name cherry \
+  --namespace cherry_model \
+  -o cherry_model.hpp
+```
+
+Required fields become direct members; optional fields become `std::optional<T>`.
+Nested tables and lists of tables become nested generated structs. The generated
+`from_value` overloads work directly with `load_verified` and `load_model<T>`:
+
+```cpp
+#include "cherry_model.hpp"
+
+source_map map;
+auto model = load_model<cherry_model::cherry>(
+    map, "example/cherry.orchard", "example/cherry.schema.orchard");
+if (!model) {
+  std::cerr << render_all(model.error(), map);
+  return 1;
+}
+```
+
 ## Building project
 
 Requires CMake 3.23+ and a C++23 compiler. From the root directory:
@@ -292,7 +320,7 @@ diagnostics with source snippets and exits nonzero.
 - No `null`, date/time, or multiline string types.
 - Comments and original formatting are not preserved when writing.
 - Syntax parsing stops at the first error.
-- Typed conversion is handwritten; there is no schema-to-struct code generation.
+- Generated structs are a snapshot of the schema; regenerate after schema changes.
 
 To use it from another CMake project:
 

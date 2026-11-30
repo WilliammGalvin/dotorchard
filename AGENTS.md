@@ -9,6 +9,7 @@ C++23 library (`orchard::dot`, CMake target `orchard_dot` / alias `orchard::dot`
 - `model`: `value`/`table` (insertion-ordered), conversions, `table_reader`, `table_builder`, and typed loading in `convert.hpp` / `load.hpp`.
 - `schema`: schema model, defaults, validation, and the `load_verified` / `load_model<T>` pipeline.
 - `syntax`: lexer, parser, writer.
+- `tools/gen`: `orchard-dot-gen`, which generates C++ structs and `from_value<T>` overloads from a schema. The reusable generator lives in the internal `orchard_codegen` target.
 - `<orchard/dot.hpp>` pulls in the model/load/schema/writer APIs but not the lexer or parser headers. Include those explicitly when needed.
 
 ## Build and run
@@ -17,9 +18,10 @@ C++23 library (`orchard::dot`, CMake target `orchard_dot` / alias `orchard::dot`
 cmake -B build
 cmake --build build
 ./build/example/example example/cherry.schema.orchard example/cherry.orchard
+./build/tools/gen/orchard-dot-gen example/cherry.schema.orchard --name cherry -o cherry.hpp
 ```
 
-- Options default to ON only when this is the top-level project: `ORCHARD_DOT_BUILD_TESTS`, `ORCHARD_DOT_BUILD_EXAMPLES`, `ORCHARD_DOT_INSTALL`.
+- Options default to ON only when this is the top-level project: `ORCHARD_DOT_BUILD_TESTS`, `ORCHARD_DOT_BUILD_EXAMPLES`, `ORCHARD_DOT_BUILD_TOOLS`, `ORCHARD_DOT_INSTALL`.
 - To iterate on only the library: `cmake --build build --target orchard_dot`.
 - Tests need network on first configure if GTest is not installed: `tests/CMakeLists.txt` uses `FetchContent` for googletest v1.15.2.
 - Run tests with `ctest --test-dir build` (optionally `-R <regex>`). Tests are registered via `orchard_add_tests()` with `DISCOVERY_MODE PRE_TEST`; a new test file must be added there and its subdirectory added to `tests/CMakeLists.txt`.
@@ -27,9 +29,10 @@ cmake --build build
 
 ## Current state / traps
 
-- Tests are wired for `base`, `model`, `schema`, `syntax`, and `integration` (including pipeline and CLI checks). Fixtures live under `tests/{valid,invalid,schema}` and are accessed via `fixture_path()`.
+- Tests are wired for `base`, `model`, `schema`, `syntax`, `integration`, and `codegen`. Fixtures live under `tests/{valid,invalid,schema}` and are accessed via `fixture_path()`.
 - Schema support is implemented for `string`, `int`, `float`, `number`, `bool`, `list`, `table`, and `any`, including `required`, `default`, `min`/`max`, string length limits, list size/uniqueness constraints, `of`, `one_of`, nested `fields`, lists of tables, and `allow_unknown`.
 - `load_verified` returns the validated document with defaults applied. `load_model<T>` additionally calls `from_value<T>`. Schema and validation failures are returned as `diagnostics`; parser failures are a single `diagnostic` wrapped into that vector.
+- `orchard-dot-gen` emits one header with generated structs and ADL-discoverable `from_value<T>` overloads. Non-required fields become `std::optional`, nested tables/lists of tables become nested structs, and table-level `allow_unknown` is preserved.
 - The CLI is `example <schema.orchard> <document.orchard>` and prints `render_all` diagnostics on failure.
 - CI lives at `.github/workflows/ci.yml` and runs build, tests, and install on Linux, macOS, and Windows. There is no formatter configuration yet.
 
