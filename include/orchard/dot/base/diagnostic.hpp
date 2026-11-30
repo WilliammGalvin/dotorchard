@@ -41,6 +41,7 @@ enum class diag_code : std::uint16_t {
   unknown_key,
   out_of_range,
   not_one_of,
+  duplicate_item,
   invalid_schema,
 
   // writer

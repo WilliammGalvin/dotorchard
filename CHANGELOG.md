@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- String constraints: `min_length` and `max_length`.
+- List constraints: `min_items`, `max_items`, and `unique`.
+- `duplicate_item` validation diagnostic.
+
 ## 0.1.0 - 2026-11-30
 
 First release.

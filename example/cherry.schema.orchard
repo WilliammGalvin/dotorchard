@@ -2,6 +2,7 @@ fields {
   name {
     type = "string";
     required = true;
+    min_length = 1;
   }
 
   version {
@@ -30,6 +31,8 @@ fields {
   features {
     type = "list";
     of = "string";
+    min_items = 1;
+    unique = true;
   }
 
   target {

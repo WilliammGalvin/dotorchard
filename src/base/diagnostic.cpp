@@ -46,6 +46,8 @@ std::string_view code_name(diag_code code) noexcept {
     return "out_of_range";
   case diag_code::not_one_of:
     return "not_one_of";
+  case diag_code::duplicate_item:
+    return "duplicate_item";
   case diag_code::invalid_schema:
     return "invalid_schema";
 
@@ -92,6 +94,8 @@ std::string_view default_message(diag_code code) noexcept {
     return "nesting too deep";
   case diag_code::not_one_of:
     return "value is not one of the allowed values";
+  case diag_code::duplicate_item:
+    return "list contains duplicate items";
   case diag_code::invalid_schema:
     return "invalid schema";
 

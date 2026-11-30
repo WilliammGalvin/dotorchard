@@ -23,6 +23,17 @@ std::string display_path(std::string_view path) {
   return "'" + std::string(path) + "'";
 }
 
+bool has_duplicates(const value_list &items) {
+  for (std::size_t i = 0; i < items.size(); ++i) {
+    for (std::size_t j = i + 1; j < items.size(); ++j) {
+      if (items[i] == items[j])
+        return true;
+    }
+  }
+
+  return false;
+}
+
 void add_type_mismatch(diagnostics &out, const value &v,
                        schema_type expected, std::string_view path) {
   out.push_back(make_error(
@@ -44,6 +55,24 @@ void validate_scalar(const value &v, const field_schema &field,
     out.push_back(make_error(
         diag_code::not_one_of, v.span(),
         display_path(path) + " is not one of the allowed values"));
+  }
+
+  if (field.type == schema_type::string) {
+    const auto length = static_cast<std::int64_t>(v.as_string()->size());
+
+    if (field.min_length && length < *field.min_length) {
+      out.push_back(make_error(
+          diag_code::out_of_range, v.span(),
+          display_path(path) + " is shorter than minimum length " +
+              std::to_string(*field.min_length)));
+    }
+
+    if (field.max_length && length > *field.max_length) {
+      out.push_back(make_error(
+          diag_code::out_of_range, v.span(),
+          display_path(path) + " is longer than maximum length " +
+              std::to_string(*field.max_length)));
+    }
   }
 
   if (field.type == schema_type::integer) {
@@ -116,8 +145,30 @@ void validate_value(const value &v, const field_schema &field,
   }
 
   if (field.type == schema_type::list) {
+    const auto *items = v.as_list();
+    const auto count = static_cast<std::int64_t>(items->size());
+
+    if (field.min_items && count < *field.min_items) {
+      out.push_back(make_error(
+          diag_code::out_of_range, v.span(),
+          display_path(path) + " has fewer than minimum items " +
+              std::to_string(*field.min_items)));
+    }
+
+    if (field.max_items && count > *field.max_items) {
+      out.push_back(make_error(
+          diag_code::out_of_range, v.span(),
+          display_path(path) + " has more than maximum items " +
+              std::to_string(*field.max_items)));
+    }
+
+    if (field.unique && has_duplicates(*items)) {
+      out.push_back(make_error(diag_code::duplicate_item, v.span(),
+                               display_path(path) +
+                                   " contains duplicate items"));
+    }
+
     if (field.element_type) {
-      const auto *items = v.as_list();
       for (std::size_t i = 0; i < items->size(); ++i) {
         const auto &item = (*items)[i];
         const std::string item_path =

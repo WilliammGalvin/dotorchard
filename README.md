@@ -158,6 +158,7 @@ fields {
   name {
     type = "string";
     required = true;
+    min_length = 1;
   }
   opt_level {
     type = "int";
@@ -168,6 +169,8 @@ fields {
   features {
     type = "list";
     of = "string";
+    min_items = 1;
+    unique = true;
   }
   target {
     type = "table";
@@ -181,10 +184,14 @@ fields {
 }
 ```
 
-Supported field keys are `type`, `required`, `default`, `min`, `max`, `of`,
+Supported field keys are `type`, `required`, `default`, `min`, `max`,
+`min_length`, `max_length`, `min_items`, `max_items`, `unique`, `of`,
 `one_of`, `fields`, and `allow_unknown`. Supported types are `string`, `int`,
 `float`, `bool`, `list`, and `table`. Unknown document keys are errors unless
 the containing schema/table sets `allow_unknown = true`.
+
+String fields support `min_length` / `max_length`. List fields support
+`min_items` / `max_items` and `unique`. String lengths are byte counts.
 
 Lists of tables use `of = "table"` with a nested `fields` table:
 

@@ -424,3 +424,98 @@ fields {
   EXPECT_EQ(*item->get("name")->as_string(), "x");
   EXPECT_TRUE(*item->get("enabled")->as_bool());
 }
+
+TEST(ValidatorTest, ReportsStringLengthViolations) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  name {
+    type = "string";
+    min_length = 3;
+    max_length = 5;
+  }
+}
+)");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  auto short_doc = parse_string(map, "<short>", R"(name = "ab";)");
+  ASSERT_TRUE(short_doc.has_value()) << render(short_doc.error(), map);
+  auto short_errors = validate(*short_doc, *s);
+  ASSERT_EQ(short_errors.size(), 1u);
+  EXPECT_EQ(short_errors.front().code, diag_code::out_of_range);
+  EXPECT_NE(short_errors.front().message.find("minimum length"),
+            std::string::npos);
+
+  auto long_doc = parse_string(map, "<long>", R"(name = "abcdef";)");
+  ASSERT_TRUE(long_doc.has_value()) << render(long_doc.error(), map);
+  auto long_errors = validate(*long_doc, *s);
+  ASSERT_EQ(long_errors.size(), 1u);
+  EXPECT_EQ(long_errors.front().code, diag_code::out_of_range);
+  EXPECT_NE(long_errors.front().message.find("maximum length"),
+            std::string::npos);
+}
+
+TEST(ValidatorTest, ReportsListSizeAndUniquenessViolations) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  tags {
+    type = "list";
+    of = "string";
+    min_items = 1;
+    max_items = 2;
+    unique = true;
+  }
+}
+)");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  auto empty_doc = parse_string(map, "<empty>", "tags = [];");
+  ASSERT_TRUE(empty_doc.has_value()) << render(empty_doc.error(), map);
+  auto empty_errors = validate(*empty_doc, *s);
+  ASSERT_EQ(empty_errors.size(), 1u);
+  EXPECT_EQ(empty_errors.front().code, diag_code::out_of_range);
+  EXPECT_NE(empty_errors.front().message.find("minimum items"),
+            std::string::npos);
+
+  auto large_doc = parse_string(map, "<large>", R"(tags = ["a", "b", "c"];)");
+  ASSERT_TRUE(large_doc.has_value()) << render(large_doc.error(), map);
+  auto large_errors = validate(*large_doc, *s);
+  ASSERT_EQ(large_errors.size(), 1u);
+  EXPECT_EQ(large_errors.front().code, diag_code::out_of_range);
+  EXPECT_NE(large_errors.front().message.find("maximum items"),
+            std::string::npos);
+
+  auto duplicate_doc =
+      parse_string(map, "<duplicate>", R"(tags = ["a", "a"];)");
+  ASSERT_TRUE(duplicate_doc.has_value()) << render(duplicate_doc.error(), map);
+  auto duplicate_errors = validate(*duplicate_doc, *s);
+  ASSERT_EQ(duplicate_errors.size(), 1u);
+  EXPECT_EQ(duplicate_errors.front().code, diag_code::duplicate_item);
+}
+
+TEST(ValidatorTest, AcceptsValuesAtConstraintBoundaries) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  name {
+    type = "string";
+    min_length = 3;
+    max_length = 5;
+  }
+
+  tags {
+    type = "list";
+    of = "string";
+    min_items = 1;
+    max_items = 2;
+    unique = true;
+  }
+}
+)");
+  auto doc = parse_string(map, "<doc>", R"(name = "abcd"; tags = ["a", "b"];)");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
+
+  EXPECT_TRUE(validate(*doc, *s).empty());
+}

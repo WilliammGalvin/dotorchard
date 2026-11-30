@@ -39,6 +39,11 @@ struct field_schema {
   std::optional<value> default_value;
   std::optional<value> min;
   std::optional<value> max;
+  std::optional<std::int64_t> min_length;
+  std::optional<std::int64_t> max_length;
+  std::optional<std::int64_t> min_items;
+  std::optional<std::int64_t> max_items;
+  bool unique{false};
   std::optional<schema_type> element_type;
   std::vector<value> one_of;
   std::vector<field_schema> fields;

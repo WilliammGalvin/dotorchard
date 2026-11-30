@@ -58,8 +58,9 @@ bool as_double(const value &v, double &out) {
 
 bool known_schema_key(std::string_view key) {
   constexpr std::string_view allowed[] = {
-      "type",  "required", "default", "min",     "max",
-      "of",    "one_of",   "fields",  "allow_unknown",
+      "type",       "required",  "default",   "min",       "max",
+      "min_length", "max_length", "min_items", "max_items", "unique",
+      "of",         "one_of",    "fields",    "allow_unknown",
   };
 
   for (const auto key_name : allowed) {
@@ -70,11 +71,58 @@ bool known_schema_key(std::string_view key) {
   return false;
 }
 
+std::optional<std::int64_t>
+read_constraint_int(const table &definition, std::string_view key,
+                    std::string_view field_name, diagnostics &errors) {
+  const value *v = definition.get(key);
+  if (!v)
+    return std::nullopt;
+
+  if (const auto *number = v->as_int()) {
+    if (*number < 0) {
+      invalid(errors, v->span(),
+              field_label(field_name) + " '" + std::string(key) +
+                  "' must be non-negative");
+      return std::nullopt;
+    }
+
+    return *number;
+  }
+
+  invalid(errors, v->span(),
+          field_label(field_name) + " '" + std::string(key) +
+              "' must be an int");
+  return std::nullopt;
+}
+
+bool has_duplicates(const value_list &items) {
+  for (std::size_t i = 0; i < items.size(); ++i) {
+    for (std::size_t j = i + 1; j < items.size(); ++j) {
+      if (items[i] == items[j])
+        return true;
+    }
+  }
+
+  return false;
+}
+
 std::optional<std::string> check_scalar_shape(const value &v,
                                               const field_schema &field) {
   if (!matches(field.type, v.kind())) {
     return "expected " + std::string(schema_type_name(field.type)) +
            ", found " + std::string(type_name(v.kind()));
+  }
+
+  if (field.type == schema_type::string) {
+    const auto length = static_cast<std::int64_t>(v.as_string()->size());
+
+    if (field.min_length && length < *field.min_length)
+      return "is shorter than minimum length " +
+             std::to_string(*field.min_length);
+
+    if (field.max_length && length > *field.max_length)
+      return "is longer than maximum length " +
+             std::to_string(*field.max_length);
   }
 
   if (field.type == schema_type::integer) {
@@ -117,6 +165,19 @@ std::optional<std::string> check_value_shape(const value &v,
     const auto *items = v.as_list();
     if (!items)
       return "expected list";
+
+    const auto count = static_cast<std::int64_t>(items->size());
+
+    if (field.min_items && count < *field.min_items)
+      return "has fewer than minimum items " +
+             std::to_string(*field.min_items);
+
+    if (field.max_items && count > *field.max_items)
+      return "has more than maximum items " +
+             std::to_string(*field.max_items);
+
+    if (field.unique && has_duplicates(*items))
+      return "contains duplicate items";
 
     if (field.element_type) {
       for (std::size_t i = 0; i < items->size(); ++i) {
@@ -280,6 +341,56 @@ build_field(std::string name, source_span span, const table &definition,
     if (has_min && has_max && min > max)
       invalid(errors, span,
               field_label(field.name) + " has min greater than max");
+  }
+
+  field.min_length =
+      read_constraint_int(definition, "min_length", field.name, errors);
+  field.max_length =
+      read_constraint_int(definition, "max_length", field.name, errors);
+  field.min_items =
+      read_constraint_int(definition, "min_items", field.name, errors);
+  field.max_items =
+      read_constraint_int(definition, "max_items", field.name, errors);
+
+  if ((field.min_length || field.max_length) &&
+      field.type != schema_type::string) {
+    invalid(errors, span,
+            field_label(field.name) +
+                " 'min_length' and 'max_length' are only valid for strings");
+  }
+
+  if ((field.min_items || field.max_items) &&
+      field.type != schema_type::list) {
+    invalid(errors, span,
+            field_label(field.name) +
+                " 'min_items' and 'max_items' are only valid for lists");
+  }
+
+  if (field.min_length && field.max_length &&
+      *field.min_length > *field.max_length) {
+    invalid(errors, span,
+            field_label(field.name) +
+                " has min_length greater than max_length");
+  }
+
+  if (field.min_items && field.max_items &&
+      *field.min_items > *field.max_items) {
+    invalid(errors, span,
+            field_label(field.name) + " has min_items greater than max_items");
+  }
+
+  if (const value *unique = definition.get("unique")) {
+    if (const auto *enabled = unique->as_bool()) {
+      field.unique = *enabled;
+    } else {
+      invalid(errors, unique->span(),
+              field_label(field.name) + " 'unique' must be a bool");
+    }
+
+    if (field.type != schema_type::list) {
+      invalid(errors, unique->span(),
+              field_label(field.name) + " 'unique' is only valid for lists");
+    }
   }
 
   if (const value *one_of = definition.get("one_of")) {

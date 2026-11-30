@@ -184,3 +184,101 @@ TEST(SchemaTest, LoadsSchemaFromFixture) {
   ASSERT_TRUE(count->default_value.has_value());
   EXPECT_EQ(*count->default_value->as_int(), 1);
 }
+
+TEST(SchemaTest, ParsesStringAndListConstraints) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  name {
+    type = "string";
+    min_length = 2;
+    max_length = 8;
+  }
+
+  tags {
+    type = "list";
+    of = "string";
+    min_items = 1;
+    max_items = 3;
+    unique = true;
+  }
+}
+)");
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  const auto *name = s->find("name");
+  ASSERT_NE(name, nullptr);
+  ASSERT_TRUE(name->min_length.has_value());
+  ASSERT_TRUE(name->max_length.has_value());
+  EXPECT_EQ(*name->min_length, 2);
+  EXPECT_EQ(*name->max_length, 8);
+
+  const auto *tags = s->find("tags");
+  ASSERT_NE(tags, nullptr);
+  ASSERT_TRUE(tags->min_items.has_value());
+  ASSERT_TRUE(tags->max_items.has_value());
+  EXPECT_EQ(*tags->min_items, 1);
+  EXPECT_EQ(*tags->max_items, 3);
+  EXPECT_TRUE(tags->unique);
+}
+
+TEST(SchemaTest, RejectsConstraintsOnWrongTypes) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  name {
+    type = "string";
+    min_items = 1;
+    unique = true;
+  }
+
+  tags {
+    type = "list";
+    of = "string";
+    min_length = 1;
+  }
+}
+)");
+
+  ASSERT_FALSE(s.has_value());
+  ASSERT_GE(s.error().size(), 3u);
+}
+
+TEST(SchemaTest, RejectsNegativeAndInvertedConstraints) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  name {
+    type = "string";
+    min_length = 5;
+    max_length = 2;
+  }
+
+  tags {
+    type = "list";
+    of = "string";
+    min_items = -1;
+    max_items = 0;
+  }
+}
+)");
+
+  ASSERT_FALSE(s.has_value());
+  ASSERT_GE(s.error().size(), 2u);
+}
+
+TEST(SchemaTest, RejectsDefaultViolatingConstraints) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  name {
+    type = "string";
+    min_length = 3;
+    default = "ab";
+  }
+}
+)");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_NE(s.error().front().message.find("default"), std::string::npos);
+}
