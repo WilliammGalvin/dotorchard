@@ -115,7 +115,35 @@ fields {
   EXPECT_NE(s.error().front().message.find("default"), std::string::npos);
 }
 
-TEST(SchemaTest, RejectsListOfTables) {
+TEST(SchemaTest, ParsesListOfTables) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  items {
+    type = "list";
+    of = "table";
+    allow_unknown = false;
+    fields {
+      name {
+        type = "string";
+        required = true;
+      }
+    }
+  }
+}
+)");
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  const auto *items = s->find("items");
+  ASSERT_NE(items, nullptr);
+  EXPECT_EQ(items->type, schema_type::list);
+  ASSERT_TRUE(items->element_type.has_value());
+  EXPECT_EQ(*items->element_type, schema_type::table);
+  ASSERT_EQ(items->fields.size(), 1u);
+  EXPECT_NE(find_field(items->fields, "name"), nullptr);
+}
+
+TEST(SchemaTest, RejectsListOfTablesWithoutFields) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
@@ -127,7 +155,7 @@ fields {
 )");
 
   ASSERT_FALSE(s.has_value());
-  EXPECT_NE(s.error().front().message.find("lists of tables"),
+  EXPECT_NE(s.error().front().message.find("require 'fields'"),
             std::string::npos);
 }
 

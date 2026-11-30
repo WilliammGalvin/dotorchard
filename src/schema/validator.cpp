@@ -119,10 +119,18 @@ void validate_value(const value &v, const field_schema &field,
     if (field.element_type) {
       const auto *items = v.as_list();
       for (std::size_t i = 0; i < items->size(); ++i) {
-        if (!matches(*field.element_type, (*items)[i].kind())) {
-          const std::string item_path =
-              std::string(path) + "[" + std::to_string(i) + "]";
-          add_type_mismatch(out, (*items)[i], *field.element_type, item_path);
+        const auto &item = (*items)[i];
+        const std::string item_path =
+            std::string(path) + "[" + std::to_string(i) + "]";
+
+        if (!matches(*field.element_type, item.kind())) {
+          add_type_mismatch(out, item, *field.element_type, item_path);
+          continue;
+        }
+
+        if (*field.element_type == schema_type::table) {
+          validate_fields(*item.as_table(), field.fields, field.allow_unknown,
+                          item.span(), item_path, out);
         }
       }
     }
@@ -173,14 +181,31 @@ void validate_fields(const table &tbl, const std::vector<field_schema> &fields,
   }
 }
 
+void apply_fields(table &tbl, const std::vector<field_schema> &fields);
+
+void apply_nested(value &v, const field_schema &field) {
+  if (field.type == schema_type::table) {
+    if (auto *tbl = v.as_table())
+      apply_fields(*tbl, field.fields);
+
+    return;
+  }
+
+  if (field.type == schema_type::list &&
+      field.element_type == schema_type::table) {
+    if (auto *items = v.as_list()) {
+      for (auto &item : *items) {
+        if (auto *tbl = item.as_table())
+          apply_fields(*tbl, field.fields);
+      }
+    }
+  }
+}
+
 void apply_fields(table &tbl, const std::vector<field_schema> &fields) {
   for (const auto &field : fields) {
     if (auto *existing = tbl.find(field.name)) {
-      if (field.type == schema_type::table) {
-        if (auto *nested = existing->val.as_table())
-          apply_fields(*nested, field.fields);
-      }
-
+      apply_nested(existing->val, field);
       continue;
     }
 
@@ -189,11 +214,8 @@ void apply_fields(table &tbl, const std::vector<field_schema> &fields) {
 
     auto result =
         tbl.insert(entry{field.name, *field.default_value, field.span});
-    if (!result.inserted || field.type != schema_type::table)
-      continue;
-
-    if (auto *nested = result.where->val.as_table())
-      apply_fields(*nested, field.fields);
+    if (result.inserted)
+      apply_nested(result.where->val, field);
   }
 }
 

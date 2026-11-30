@@ -36,6 +36,12 @@ bool is_scalar(schema_type type) {
   return type != schema_type::list && type != schema_type::table;
 }
 
+bool is_table_like(const field_schema &field) {
+  return field.type == schema_type::table ||
+         (field.type == schema_type::list &&
+          field.element_type == schema_type::table);
+}
+
 bool as_double(const value &v, double &out) {
   if (const auto *f = v.as_float()) {
     out = *f;
@@ -223,12 +229,6 @@ build_field(std::string name, source_span span, const table &definition,
     }
   }
 
-  if (field.allow_unknown && field.type != schema_type::table) {
-    invalid(errors, span,
-            field_label(field.name) +
-                " 'allow_unknown' is only valid for table fields");
-  }
-
   if (const value *default_value = definition.get("default"))
     field.default_value = *default_value;
 
@@ -315,10 +315,6 @@ build_field(std::string name, source_span span, const table &definition,
           invalid(errors, of->span(),
                   field_label(field.name) + " has unknown list type '" +
                       *element_name + "'");
-        } else if (*element_type == schema_type::table) {
-          invalid(errors, of->span(),
-                  field_label(field.name) +
-                      " lists of tables are not supported yet");
         } else {
           field.element_type = *element_type;
         }
@@ -326,10 +322,19 @@ build_field(std::string name, source_span span, const table &definition,
     }
   }
 
+  if (field.allow_unknown && !is_table_like(field)) {
+    invalid(errors, span,
+            field_label(field.name) +
+                " 'allow_unknown' is only valid for table fields and lists "
+                "of tables");
+  }
+
   if (const value *fields = definition.get("fields")) {
-    if (field.type != schema_type::table) {
+    if (!is_table_like(field)) {
       invalid(errors, fields->span(),
-              field_label(field.name) + " 'fields' is only valid for tables");
+              field_label(field.name) +
+                  " 'fields' is only valid for table fields and lists of "
+                  "tables");
     } else if (const auto *nested = fields->as_table()) {
       field.fields = build_fields(*nested, errors, depth + 1);
     } else {
@@ -339,6 +344,10 @@ build_field(std::string name, source_span span, const table &definition,
   } else if (field.type == schema_type::table) {
     invalid(errors, span,
             field_label(field.name) + " table fields require 'fields'");
+  } else if (field.type == schema_type::list &&
+             field.element_type == schema_type::table) {
+    invalid(errors, span,
+            field_label(field.name) + " lists of tables require 'fields'");
   }
 
   if (!field.one_of.empty()) {

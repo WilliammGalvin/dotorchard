@@ -13,6 +13,7 @@ TEST(RoundtripTest, RoundtripsValidFixtures) {
       "valid/all_types.orchard",
       "valid/cherry.orchard",
       "valid/nested_blocks.orchard",
+      "valid/list_of_tables.orchard",
   };
 
   for (const auto &fixture : fixtures) {

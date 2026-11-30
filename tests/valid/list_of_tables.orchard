@@ -1,0 +1,5 @@
+# list of table values
+dependencies = [
+  { name = "petal"; version = "1.0"; },
+  { name = "orchard"; version = "0.1"; },
+];

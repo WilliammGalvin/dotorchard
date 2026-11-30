@@ -270,3 +270,157 @@ TEST(ValidatorTest, ValidatesSchemaAndDocumentFixtures) {
   ASSERT_EQ(mismatch_errors.size(), 1u);
   EXPECT_EQ(mismatch_errors.front().code, diag_code::type_mismatch);
 }
+
+TEST(ValidatorTest, ValidatesListsOfTables) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  items {
+    type = "list";
+    of = "table";
+    fields {
+      name {
+        type = "string";
+        required = true;
+      }
+    }
+  }
+}
+)");
+  auto doc = parse_string(map, "<doc>",
+                          R"(items = [{ name = "a"; }, { name = "b"; }];)");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
+
+  EXPECT_TRUE(validate(*doc, *s).empty());
+}
+
+TEST(ValidatorTest, ReportsNestedErrorsInListsOfTables) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  items {
+    type = "list";
+    of = "table";
+    fields {
+      name {
+        type = "string";
+        required = true;
+      }
+    }
+  }
+}
+)");
+  auto doc = parse_string(map, "<doc>",
+                          R"(items = [{ name = 1; }, { extra = 2; }];)");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
+
+  auto errors = validate(*doc, *s);
+  ASSERT_EQ(errors.size(), 3u);
+  EXPECT_EQ(errors[0].code, diag_code::type_mismatch);
+  EXPECT_NE(errors[0].message.find("items[0].name"), std::string::npos);
+  EXPECT_EQ(errors[1].code, diag_code::missing_key);
+  EXPECT_NE(errors[1].message.find("items[1].name"), std::string::npos);
+  EXPECT_EQ(errors[2].code, diag_code::unknown_key);
+  EXPECT_NE(errors[2].message.find("items[1].extra"), std::string::npos);
+}
+
+TEST(ValidatorTest, ListOfTablesCanAllowUnknownKeys) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  items {
+    type = "list";
+    of = "table";
+    allow_unknown = true;
+    fields {
+      name {
+        type = "string";
+      }
+    }
+  }
+}
+)");
+  auto doc =
+      parse_string(map, "<doc>", R"(items = [{ name = "a"; extra = 1; }];)");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
+
+  EXPECT_TRUE(validate(*doc, *s).empty());
+}
+
+TEST(ValidatorTest, AppliesDefaultsInsideListsOfTables) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  items {
+    type = "list";
+    of = "table";
+    fields {
+      name {
+        type = "string";
+        required = true;
+      }
+
+      enabled {
+        type = "bool";
+        default = true;
+      }
+    }
+  }
+}
+)");
+  auto doc = parse_string(map, "<doc>",
+                          R"(items = [{ name = "a"; }, { name = "b"; }];)");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
+
+  apply_defaults(*doc, *s);
+
+  const auto *items = doc->as_table()->get("items")->as_list();
+  ASSERT_NE(items, nullptr);
+  ASSERT_EQ(items->size(), 2u);
+  for (const auto &item : *items) {
+    const auto *enabled = item.as_table()->get("enabled");
+    ASSERT_NE(enabled, nullptr);
+    EXPECT_TRUE(*enabled->as_bool());
+  }
+}
+
+TEST(ValidatorTest, AppliesDefaultListsOfTables) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  items {
+    type = "list";
+    of = "table";
+    default = [{ name = "x"; }];
+    fields {
+      name {
+        type = "string";
+        required = true;
+      }
+
+      enabled {
+        type = "bool";
+        default = true;
+      }
+    }
+  }
+}
+)");
+  auto doc = parse_string(map, "<doc>", "");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
+
+  apply_defaults(*doc, *s);
+
+  const auto *items = doc->as_table()->get("items")->as_list();
+  ASSERT_NE(items, nullptr);
+  ASSERT_EQ(items->size(), 1u);
+  const auto *item = (*items)[0].as_table();
+  ASSERT_NE(item, nullptr);
+  EXPECT_EQ(*item->get("name")->as_string(), "x");
+  EXPECT_TRUE(*item->get("enabled")->as_bool());
+}

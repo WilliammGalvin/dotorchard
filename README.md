@@ -182,8 +182,25 @@ fields {
 Supported field keys are `type`, `required`, `default`, `min`, `max`, `of`,
 `one_of`, `fields`, and `allow_unknown`. Supported types are `string`, `int`,
 `float`, `bool`, `list`, and `table`. Unknown document keys are errors unless
-the containing schema/table sets `allow_unknown = true`. Lists of tables are not
-supported yet.
+the containing schema/table sets `allow_unknown = true`.
+
+Lists of tables use `of = "table"` with a nested `fields` table:
+
+```orchard
+dependencies {
+  type = "list";
+  of = "table";
+  fields {
+    name {
+      type = "string";
+      required = true;
+    }
+    version {
+      type = "string";
+    }
+  }
+}
+```
 
 The one-way file-to-model pipeline loads both files, applies defaults, validates,
 and returns the verified document:
