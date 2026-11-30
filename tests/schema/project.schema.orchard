@@ -1,0 +1,11 @@
+fields {
+  name {
+    type = "string";
+    required = true;
+  }
+
+  count {
+    type = "int";
+    default = 1;
+  }
+}

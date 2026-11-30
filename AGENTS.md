@@ -23,14 +23,15 @@ cmake --build build
 - To iterate on only the library: `cmake --build build --target orchard_dot`.
 - Tests need network on first configure if GTest is not installed: `tests/CMakeLists.txt` uses `FetchContent` for googletest v1.15.2.
 - Run tests with `ctest --test-dir build` (optionally `-R <regex>`). Tests are registered via `orchard_add_tests()` with `DISCOVERY_MODE PRE_TEST`; a new test file must be added there and its subdirectory added to `tests/CMakeLists.txt`.
-- `orchard_test_support` sets `ORCHARD_TEST_DATA_DIR` to `tests/data`, but fixtures currently live under `tests/valid`, `tests/invalid`, etc. Use paths like `../valid/cherry.orchard` or update that definition.
+- `orchard_test_support` sets `ORCHARD_TEST_DATA_DIR` to the `tests/` source root; use paths such as `valid/cherry.orchard` with `fixture_path()`.
 
 ## Current state / traps
 
-- The test tree is under construction: many files under `tests/` are zero-byte placeholders. `tests/base`, `tests/model`, `tests/schema`, and `tests/integration` are wired; the syntax test directory is not. Do not assume unused fixture content is meaningful.
+- Tests are wired for `base`, `model`, `schema`, `syntax`, and `integration` (including pipeline and CLI checks). Fixtures live under `tests/{valid,invalid,schema}` and are accessed via `fixture_path()`.
 - Schema support is implemented for `string`, `int`, `float`, `bool`, `list`, and `table`, including `required`, `default`, `min`/`max`, `of`, `one_of`, nested `fields`, and `allow_unknown`. Lists of tables are deliberately unsupported.
 - `load_verified` returns the validated document with defaults applied. `load_model<T>` additionally calls `from_value<T>`. Schema and validation failures are returned as `diagnostics`; parser failures are a single `diagnostic` wrapped into that vector.
 - The CLI is `example <schema.orchard> <document.orchard>` and prints `render_all` diagnostics on failure.
+- There is no CI or formatter configuration yet.
 
 ## Implementation conventions
 

@@ -1,0 +1,11 @@
+# primitive and container values
+string = "hello";
+integer = 42;
+negative = -7;
+floating = 0.75;
+exponent = -2.5e3;
+truth = true;
+falsehood = false;
+list = [1, 2, 3,];
+empty_list = [];
+empty_table = { };

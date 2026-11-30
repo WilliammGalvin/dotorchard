@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <fixtures.hpp>
 #include <orchard/dot.hpp>
 #include <string>
 
@@ -138,4 +139,20 @@ TEST(SchemaTest, RejectsTableWithoutFields) {
   ASSERT_FALSE(s.has_value());
   EXPECT_NE(s.error().front().message.find("require 'fields'"),
             std::string::npos);
+}
+
+TEST(SchemaTest, LoadsSchemaFromFixture) {
+  source_map map;
+  auto s = load_schema(map, test::fixture_path("schema/project.schema.orchard"));
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  const auto *name = s->find("name");
+  ASSERT_NE(name, nullptr);
+  EXPECT_EQ(name->type, schema_type::string);
+  EXPECT_TRUE(name->required);
+
+  const auto *count = s->find("count");
+  ASSERT_NE(count, nullptr);
+  ASSERT_TRUE(count->default_value.has_value());
+  EXPECT_EQ(*count->default_value->as_int(), 1);
 }

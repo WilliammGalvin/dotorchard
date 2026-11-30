@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <fixtures.hpp>
 #include <orchard/dot.hpp>
 #include <string>
 
@@ -248,4 +249,24 @@ TEST(ValidatorTest, RejectsNonTableDocumentRoot) {
   auto errors = validate(doc, *s);
   ASSERT_EQ(errors.size(), 1u);
   EXPECT_EQ(errors.front().code, diag_code::type_mismatch);
+}
+
+TEST(ValidatorTest, ValidatesSchemaAndDocumentFixtures) {
+  source_map map;
+  auto s = load_schema(map, test::fixture_path("schema/project.schema.orchard"));
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  auto missing =
+      load_path(map, test::fixture_path("schema/missing_required.orchard"));
+  ASSERT_TRUE(missing.has_value()) << render(missing.error(), map);
+  auto missing_errors = validate(*missing, *s);
+  ASSERT_EQ(missing_errors.size(), 1u);
+  EXPECT_EQ(missing_errors.front().code, diag_code::missing_key);
+
+  auto mismatch =
+      load_path(map, test::fixture_path("schema/type_mismatch.orchard"));
+  ASSERT_TRUE(mismatch.has_value()) << render(mismatch.error(), map);
+  auto mismatch_errors = validate(*mismatch, *s);
+  ASSERT_EQ(mismatch_errors.size(), 1u);
+  EXPECT_EQ(mismatch_errors.front().code, diag_code::type_mismatch);
 }

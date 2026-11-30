@@ -1,0 +1,9 @@
+root {
+  child {
+    value = 1;
+  }
+
+  sibling = {
+    value = 2;
+  };
+}
