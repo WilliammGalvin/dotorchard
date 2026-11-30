@@ -65,6 +65,11 @@ fields {
   values {
     type = "list";
   }
+
+  matrix {
+    type = "list";
+    of = "list";
+  }
 }
 )");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
@@ -89,6 +94,9 @@ fields {
             std::string::npos);
   EXPECT_NE(header.find("std::optional<std::vector<::orchard::dot::value>> "
                         "values{};"),
+            std::string::npos);
+  EXPECT_NE(header.find("std::optional<std::vector<std::vector<"
+                        "::orchard::dot::value>>> matrix{};"),
             std::string::npos);
   EXPECT_NE(header.find("std::optional<std::vector<project_deps>> deps{};"),
             std::string::npos);

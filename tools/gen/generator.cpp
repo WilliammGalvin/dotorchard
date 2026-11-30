@@ -131,9 +131,9 @@ std::string child_name(std::string_view parent, std::string_view field) {
   return std::string(parent) + "_" + sanitize(field);
 }
 
-std::string cpp_type(const field_schema &field, std::string_view parent) {
+std::string cpp_type(const field_schema &field, const std::string &child) {
   if (field.type == schema_type::table)
-    return child_name(parent, field.name);
+    return child;
 
   if (field.type != schema_type::list)
     return scalar_type(field.type);
@@ -142,10 +142,10 @@ std::string cpp_type(const field_schema &field, std::string_view parent) {
     return "std::vector<::orchard::dot::value>";
 
   if (*field.element_type == schema_type::table)
-    return "std::vector<" + child_name(parent, field.name) + ">";
+    return "std::vector<" + child + ">";
 
   if (*field.element_type == schema_type::list)
-    return "std::vector<::orchard::dot::value>";
+    return "std::vector<std::vector<::orchard::dot::value>>";
 
   return "std::vector<" + scalar_type(*field.element_type) + ">";
 }
@@ -169,12 +169,37 @@ unique_member_names(const std::vector<field_schema> &fields) {
   return names;
 }
 
+std::vector<std::string>
+unique_child_names(const std::vector<field_schema> &fields,
+                   const std::string &struct_name) {
+  std::vector<std::string> names(fields.size());
+  std::vector<std::string> used;
+
+  for (std::size_t i = 0; i < fields.size(); ++i) {
+    if (!is_table_field(fields[i]))
+      continue;
+
+    const auto base = child_name(struct_name, fields[i].name);
+    std::string name = base;
+    int suffix = 2;
+
+    while (std::ranges::find(used, name) != used.end())
+      name = base + "_" + std::to_string(suffix++);
+
+    used.push_back(name);
+    names[i] = std::move(name);
+  }
+
+  return names;
+}
+
 void emit_table(std::ostream &out, const std::vector<field_schema> &fields,
                 const std::string &struct_name, bool allow_unknown) {
-  for (const auto &field : fields) {
-    if (is_table_field(field)) {
-      emit_table(out, field.fields, child_name(struct_name, field.name),
-                 field.allow_unknown);
+  const auto children = unique_child_names(fields, struct_name);
+
+  for (std::size_t i = 0; i < fields.size(); ++i) {
+    if (!children[i].empty()) {
+      emit_table(out, fields[i].fields, children[i], fields[i].allow_unknown);
     }
   }
 
@@ -182,7 +207,7 @@ void emit_table(std::ostream &out, const std::vector<field_schema> &fields,
 
   out << "struct " << struct_name << " {\n";
   for (std::size_t i = 0; i < fields.size(); ++i) {
-    std::string type = cpp_type(fields[i], struct_name);
+    std::string type = cpp_type(fields[i], children[i]);
     if (!fields[i].required)
       type = "std::optional<" + type + ">";
 
