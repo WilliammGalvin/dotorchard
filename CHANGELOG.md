@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-11-30
 
 ### Added
 
 - `orchard-dot-gen` schema-to-struct generator.
 - Generated `from_value<T>` overloads compatible with `load_verified` and `load_model<T>`.
-- Struct generation for nested tables, lists of tables, optional fields, `any`, and `number`.
+- Struct generation for nested tables, lists of tables, lists of lists, optional fields, `any`, and `number`.
+- Keyword-safe and collision-safe generated names.
+- End-to-end build check that compiles and runs generated code.
 
 ## 0.2.1 - 2026-11-30
 
