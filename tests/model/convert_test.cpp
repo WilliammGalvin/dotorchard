@@ -175,6 +175,39 @@ TEST(ConvertTest, TableBuilderConvertsContainers) {
   EXPECT_EQ(cfg->flags, (std::vector<std::string>{"a", "b"}));
 }
 
+TEST(ConvertTest, FinishAllCollectsMultipleErrors) {
+  source_map map;
+  auto doc = parse_string(map, "<test>", R"(cpu = 1; extra = 2;)");
+  ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
+
+  table_reader reader(*doc);
+  target_cfg cfg;
+  reader.required("cpu", cfg.cpu).optional("flags", cfg.flags);
+
+  auto result = reader.finish_all(std::move(cfg));
+  ASSERT_FALSE(result.has_value());
+  ASSERT_EQ(result.error().size(), 2u);
+  EXPECT_EQ(result.error()[0].code, diag_code::type_mismatch);
+  EXPECT_EQ(result.error()[1].code, diag_code::unknown_key);
+}
+
+TEST(ConvertTest, FinishAllCollectsMissingAndUnknownKeys) {
+  source_map map;
+  auto doc = parse_string(map, "<test>", R"(extra = 2;)");
+  ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
+
+  table_reader reader(*doc);
+  target_cfg cfg;
+  reader.required("cpu", cfg.cpu).required("flags", cfg.flags);
+
+  auto result = reader.finish_all(std::move(cfg));
+  ASSERT_FALSE(result.has_value());
+  ASSERT_EQ(result.error().size(), 3u);
+  EXPECT_EQ(result.error()[0].code, diag_code::missing_key);
+  EXPECT_EQ(result.error()[1].code, diag_code::missing_key);
+  EXPECT_EQ(result.error()[2].code, diag_code::unknown_key);
+}
+
 TEST(ConvertTest, ParseAsConvertsText) {
   source_map map;
   auto cfg = parse_as<target_cfg>(map, "<test>", "cpu = \"x\";");

@@ -34,6 +34,88 @@ bool has_duplicates(const value_list &items) {
   return false;
 }
 
+void validate_number_range(const value &v, const field_schema &field,
+                           std::string_view path, diagnostics &out) {
+  if (const auto *number = v.as_int()) {
+    if (field.min) {
+      if (const auto *min = field.min->as_int()) {
+        if (*number < *min) {
+          out.push_back(make_error(
+              diag_code::out_of_range, v.span(),
+              display_path(path) + " is below minimum " +
+                  std::to_string(*min)));
+        }
+      } else if (const auto *min = field.min->as_float()) {
+        if (static_cast<double>(*number) < *min) {
+          out.push_back(make_error(
+              diag_code::out_of_range, v.span(),
+              display_path(path) + " is below minimum " +
+                  std::to_string(*min)));
+        }
+      }
+    }
+
+    if (field.max) {
+      if (const auto *max = field.max->as_int()) {
+        if (*number > *max) {
+          out.push_back(make_error(
+              diag_code::out_of_range, v.span(),
+              display_path(path) + " is above maximum " +
+                  std::to_string(*max)));
+        }
+      } else if (const auto *max = field.max->as_float()) {
+        if (static_cast<double>(*number) > *max) {
+          out.push_back(make_error(
+              diag_code::out_of_range, v.span(),
+              display_path(path) + " is above maximum " +
+                  std::to_string(*max)));
+        }
+      }
+    }
+
+    return;
+  }
+
+  if (const auto *number = v.as_float()) {
+    double min = 0.0;
+    double max = 0.0;
+    bool has_min = false;
+    bool has_max = false;
+
+    if (field.min) {
+      if (const auto *min_int = field.min->as_int()) {
+        min = static_cast<double>(*min_int);
+        has_min = true;
+      } else if (const auto *min_float = field.min->as_float()) {
+        min = *min_float;
+        has_min = true;
+      }
+    }
+
+    if (field.max) {
+      if (const auto *max_int = field.max->as_int()) {
+        max = static_cast<double>(*max_int);
+        has_max = true;
+      } else if (const auto *max_float = field.max->as_float()) {
+        max = *max_float;
+        has_max = true;
+      }
+    }
+
+    if (has_min && *number < min) {
+      out.push_back(make_error(
+          diag_code::out_of_range, v.span(),
+          display_path(path) + " is below minimum " + std::to_string(min)));
+    }
+
+    if (has_max && *number > max) {
+      out.push_back(make_error(
+          diag_code::out_of_range, v.span(),
+          display_path(path) + " is above maximum " + std::to_string(max)));
+    }
+  }
+}
+
 void add_type_mismatch(diagnostics &out, const value &v,
                        schema_type expected, std::string_view path) {
   out.push_back(make_error(
@@ -55,6 +137,11 @@ void validate_scalar(const value &v, const field_schema &field,
     out.push_back(make_error(
         diag_code::not_one_of, v.span(),
         display_path(path) + " is not one of the allowed values"));
+  }
+
+  if (field.type == schema_type::number) {
+    validate_number_range(v, field, path, out);
+    return;
   }
 
   if (field.type == schema_type::string) {

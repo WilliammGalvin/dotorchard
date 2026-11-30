@@ -282,3 +282,46 @@ fields {
   ASSERT_FALSE(s.has_value());
   EXPECT_NE(s.error().front().message.find("default"), std::string::npos);
 }
+
+TEST(SchemaTest, ParsesNumberAndAnyTypes) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  count {
+    type = "number";
+    min = 0;
+    max = 10.5;
+  }
+
+  payload {
+    type = "any";
+  }
+}
+)");
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  const auto *count = s->find("count");
+  ASSERT_NE(count, nullptr);
+  EXPECT_EQ(count->type, schema_type::number);
+  ASSERT_TRUE(count->min.has_value());
+  ASSERT_TRUE(count->max.has_value());
+
+  const auto *payload = s->find("payload");
+  ASSERT_NE(payload, nullptr);
+  EXPECT_EQ(payload->type, schema_type::any);
+}
+
+TEST(SchemaTest, RejectsInvalidNumberDefault) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  count {
+    type = "number";
+    default = "many";
+  }
+}
+)");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_NE(s.error().front().message.find("default"), std::string::npos);
+}

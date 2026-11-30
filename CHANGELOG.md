@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-11-30
 
 ### Added
 
 - String constraints: `min_length` and `max_length`.
 - List constraints: `min_items`, `max_items`, and `unique`.
 - `duplicate_item` validation diagnostic.
+- `number` schema type accepting integers and floats.
+- `any` schema type accepting every value kind.
+- `table_reader::finish_all()` for aggregated conversion diagnostics.
+- CI now runs on the `develop` branch as well as `main`.
 
 ## 0.1.0 - 2026-11-30
 

@@ -28,7 +28,7 @@ cmake --build build
 ## Current state / traps
 
 - Tests are wired for `base`, `model`, `schema`, `syntax`, and `integration` (including pipeline and CLI checks). Fixtures live under `tests/{valid,invalid,schema}` and are accessed via `fixture_path()`.
-- Schema support is implemented for `string`, `int`, `float`, `bool`, `list`, and `table`, including `required`, `default`, `min`/`max`, string length limits, list size/uniqueness constraints, `of`, `one_of`, nested `fields`, lists of tables, and `allow_unknown`.
+- Schema support is implemented for `string`, `int`, `float`, `number`, `bool`, `list`, `table`, and `any`, including `required`, `default`, `min`/`max`, string length limits, list size/uniqueness constraints, `of`, `one_of`, nested `fields`, lists of tables, and `allow_unknown`.
 - `load_verified` returns the validated document with defaults applied. `load_model<T>` additionally calls `from_value<T>`. Schema and validation failures are returned as `diagnostics`; parser failures are a single `diagnostic` wrapped into that vector.
 - The CLI is `example <schema.orchard> <document.orchard>` and prints `render_all` diagnostics on failure.
 - CI lives at `.github/workflows/ci.yml` and runs build, tests, and install on Linux, macOS, and Windows. There is no formatter configuration yet.

@@ -519,3 +519,79 @@ fields {
 
   EXPECT_TRUE(validate(*doc, *s).empty());
 }
+
+TEST(ValidatorTest, NumberAcceptsIntAndFloat) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  count {
+    type = "number";
+    min = 0;
+    max = 10;
+  }
+}
+)");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  for (const char *text : {"count = 5;", "count = 5.5;"}) {
+    auto doc = parse_string(map, "<doc>", text);
+    ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
+    EXPECT_TRUE(validate(*doc, *s).empty()) << text;
+  }
+
+  auto low_doc = parse_string(map, "<low>", "count = -1;");
+  ASSERT_TRUE(low_doc.has_value()) << render(low_doc.error(), map);
+  auto low_errors = validate(*low_doc, *s);
+  ASSERT_EQ(low_errors.size(), 1u);
+  EXPECT_EQ(low_errors.front().code, diag_code::out_of_range);
+
+  auto bad_doc = parse_string(map, "<bad>", R"(count = "many";)");
+  ASSERT_TRUE(bad_doc.has_value()) << render(bad_doc.error(), map);
+  auto bad_errors = validate(*bad_doc, *s);
+  ASSERT_EQ(bad_errors.size(), 1u);
+  EXPECT_EQ(bad_errors.front().code, diag_code::type_mismatch);
+}
+
+TEST(ValidatorTest, NumberUsesFloatBoundsWhenPresent) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  ratio {
+    type = "number";
+    min = 0.5;
+    max = 1.5;
+  }
+}
+)");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  auto valid = parse_string(map, "<valid>", "ratio = 1;");
+  ASSERT_TRUE(valid.has_value()) << render(valid.error(), map);
+  EXPECT_TRUE(validate(*valid, *s).empty());
+
+  auto invalid = parse_string(map, "<invalid>", "ratio = 0;");
+  ASSERT_TRUE(invalid.has_value()) << render(invalid.error(), map);
+  auto errors = validate(*invalid, *s);
+  ASSERT_EQ(errors.size(), 1u);
+  EXPECT_EQ(errors.front().code, diag_code::out_of_range);
+}
+
+TEST(ValidatorTest, AnyAcceptsEveryValueKind) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  payload {
+    type = "any";
+  }
+}
+)");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  for (const char *text :
+       {"payload = 1;", "payload = 1.5;", "payload = true;",
+        R"(payload = "text";)", "payload = [1, 2];", "payload = { a = 1; };"}) {
+    auto doc = parse_string(map, "<doc>", text);
+    ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
+    EXPECT_TRUE(validate(*doc, *s).empty()) << text;
+  }
+}

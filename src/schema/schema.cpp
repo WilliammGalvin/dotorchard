@@ -29,7 +29,8 @@ std::string field_label(std::string_view name) {
 }
 
 bool is_numeric(schema_type type) {
-  return type == schema_type::integer || type == schema_type::floating;
+  return type == schema_type::integer || type == schema_type::floating ||
+         type == schema_type::number;
 }
 
 bool is_scalar(schema_type type) {
@@ -54,6 +55,46 @@ bool as_double(const value &v, double &out) {
   }
 
   return false;
+}
+
+std::optional<std::string> check_number_shape(const value &v,
+                                              const field_schema &field) {
+  if (const auto *number = v.as_int()) {
+    if (field.min) {
+      if (const auto *min = field.min->as_int()) {
+        if (*number < *min)
+          return "is below minimum " + std::to_string(*min);
+      } else if (const auto *min = field.min->as_float()) {
+        if (static_cast<double>(*number) < *min)
+          return "is below minimum " + std::to_string(*min);
+      }
+    }
+
+    if (field.max) {
+      if (const auto *max = field.max->as_int()) {
+        if (*number > *max)
+          return "is above maximum " + std::to_string(*max);
+      } else if (const auto *max = field.max->as_float()) {
+        if (static_cast<double>(*number) > *max)
+          return "is above maximum " + std::to_string(*max);
+      }
+    }
+
+    return std::nullopt;
+  }
+
+  if (const auto *number = v.as_float()) {
+    double min = 0.0;
+    double max = 0.0;
+
+    if (field.min && as_double(*field.min, min) && *number < min)
+      return "is below minimum " + std::to_string(min);
+
+    if (field.max && as_double(*field.max, max) && *number > max)
+      return "is above maximum " + std::to_string(max);
+  }
+
+  return std::nullopt;
 }
 
 bool known_schema_key(std::string_view key) {
@@ -124,6 +165,9 @@ std::optional<std::string> check_scalar_shape(const value &v,
       return "is longer than maximum length " +
              std::to_string(*field.max_length);
   }
+
+  if (field.type == schema_type::number)
+    return check_number_shape(v, field);
 
   if (field.type == schema_type::integer) {
     const auto number = *v.as_int();
@@ -325,6 +369,25 @@ build_field(std::string name, source_span span, const table &definition,
   }
 
   if (field.type == schema_type::floating) {
+    double min = 0.0;
+    double max = 0.0;
+    const bool has_min = field.min && as_double(*field.min, min);
+    const bool has_max = field.max && as_double(*field.max, max);
+
+    if (field.min && !has_min)
+      invalid(errors, field.min->span(),
+              field_label(field.name) + " 'min' must be numeric");
+
+    if (field.max && !has_max)
+      invalid(errors, field.max->span(),
+              field_label(field.name) + " 'max' must be numeric");
+
+    if (has_min && has_max && min > max)
+      invalid(errors, span,
+              field_label(field.name) + " has min greater than max");
+  }
+
+  if (field.type == schema_type::number) {
     double min = 0.0;
     double max = 0.0;
     const bool has_min = field.min && as_double(*field.min, min);
@@ -555,12 +618,16 @@ std::string_view schema_type_name(schema_type type) noexcept {
     return "int";
   case schema_type::floating:
     return "float";
+  case schema_type::number:
+    return "number";
   case schema_type::boolean:
     return "bool";
   case schema_type::list:
     return "list";
   case schema_type::table:
     return "table";
+  case schema_type::any:
+    return "any";
   }
 
   return "unknown";
@@ -574,8 +641,11 @@ parse_schema_type(std::string_view name) noexcept {
   if (name == "int" || name == "integer")
     return schema_type::integer;
 
-  if (name == "float" || name == "number")
+  if (name == "float")
     return schema_type::floating;
+
+  if (name == "number")
+    return schema_type::number;
 
   if (name == "bool" || name == "boolean")
     return schema_type::boolean;
@@ -585,6 +655,9 @@ parse_schema_type(std::string_view name) noexcept {
 
   if (name == "table")
     return schema_type::table;
+
+  if (name == "any")
+    return schema_type::any;
 
   return std::nullopt;
 }
@@ -597,12 +670,16 @@ bool matches(schema_type schema, value_type value) noexcept {
     return value == value_type::integer;
   case schema_type::floating:
     return value == value_type::floating;
+  case schema_type::number:
+    return value == value_type::integer || value == value_type::floating;
   case schema_type::boolean:
     return value == value_type::boolean;
   case schema_type::list:
     return value == value_type::list;
   case schema_type::table:
     return value == value_type::table;
+  case schema_type::any:
+    return true;
   }
 
   return false;

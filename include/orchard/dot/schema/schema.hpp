@@ -19,9 +19,11 @@ enum class schema_type : std::uint8_t {
   string,
   integer,
   floating,
+  number,
   boolean,
   list,
   table,
+  any,
 };
 
 [[nodiscard]] std::string_view schema_type_name(schema_type type) noexcept;

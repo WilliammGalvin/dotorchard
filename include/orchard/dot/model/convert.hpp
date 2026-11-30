@@ -21,6 +21,9 @@ template <class T> struct tag {};
 
 template <class T> using convert_result = std::expected<T, diagnostic>;
 
+template <class T>
+using convert_result_all = std::expected<T, diagnostics>;
+
 template <class T> [[nodiscard]] convert_result<T> from_value(const value &v);
 
 [[nodiscard]] inline diagnostic mismatch_error(value_type expected,
@@ -201,7 +204,7 @@ public:
   explicit table_reader(const value &v)
       : _span(v.span()), _table(v.as_table()) {
     if (!_table)
-      _err = mismatch_error(value_type::table, v);
+      _errors.push_back(mismatch_error(value_type::table, v));
   }
 
   table_reader &allow_unknown() noexcept {
@@ -212,19 +215,20 @@ public:
   template <class T>
   table_reader &required(std::string_view key, T &out) {
     _seen.emplace_back(key);
-    if (_err)
+    if (!_table)
       return *this;
 
     const value *v = _table->get(key);
     if (!v) {
-      _err = make_error(diag_code::missing_key, _span,
-                        "missing required key '" + std::string(key) + "'");
+      _errors.push_back(make_error(
+          diag_code::missing_key, _span,
+          "missing required key '" + std::string(key) + "'"));
       return *this;
     }
 
     auto result = from_value(tag<T>{}, *v);
     if (!result) {
-      _err = std::move(result.error());
+      _errors.push_back(std::move(result.error()));
       return *this;
     }
 
@@ -235,7 +239,7 @@ public:
   template <class T>
   table_reader &optional(std::string_view key, T &out) {
     _seen.emplace_back(key);
-    if (_err)
+    if (!_table)
       return *this;
 
     const value *v = _table->get(key);
@@ -244,7 +248,7 @@ public:
 
     auto result = from_value(tag<T>{}, *v);
     if (!result) {
-      _err = std::move(result.error());
+      _errors.push_back(std::move(result.error()));
       return *this;
     }
 
@@ -255,7 +259,7 @@ public:
   template <class T>
   table_reader &optional(std::string_view key, std::optional<T> &out) {
     _seen.emplace_back(key);
-    if (_err)
+    if (!_table)
       return *this;
 
     const value *v = _table->get(key);
@@ -266,7 +270,7 @@ public:
 
     auto result = from_value(tag<T>{}, *v);
     if (!result) {
-      _err = std::move(result.error());
+      _errors.push_back(std::move(result.error()));
       return *this;
     }
 
@@ -275,19 +279,22 @@ public:
   }
 
   template <class T> convert_result<T> finish(T out) {
-    if (_err)
-      return std::unexpected(std::move(*_err));
+    if (!_errors.empty())
+      return std::unexpected(std::move(_errors.front()));
 
-    if (!_allow_unknown && _table) {
-      for (const auto &entry : *_table) {
-        if (std::ranges::find(_seen, entry.key) == _seen.end()) {
-          const source_span span =
-              entry.key_span.has_file() ? entry.key_span : _span;
-          return std::unexpected(make_error(
-              diag_code::unknown_key, span, "unknown key '" + entry.key + "'"));
-        }
-      }
-    }
+    diagnostics unknown;
+    _collect_unknown(unknown);
+    if (!unknown.empty())
+      return std::unexpected(std::move(unknown.front()));
+
+    return out;
+  }
+
+  template <class T> convert_result_all<T> finish_all(T out) {
+    diagnostics all = _errors;
+    _collect_unknown(all);
+    if (!all.empty())
+      return std::unexpected(std::move(all));
 
     return out;
   }
@@ -295,9 +302,23 @@ public:
 private:
   source_span _span;
   const table *_table;
-  std::optional<diagnostic> _err;
+  diagnostics _errors;
   std::vector<std::string> _seen;
   bool _allow_unknown{false};
+
+  void _collect_unknown(diagnostics &out) const {
+    if (_allow_unknown || !_table)
+      return;
+
+    for (const auto &entry : *_table) {
+      if (std::ranges::find(_seen, entry.key) == _seen.end()) {
+        const source_span span =
+            entry.key_span.has_file() ? entry.key_span : _span;
+        out.push_back(make_error(diag_code::unknown_key, span,
+                                 "unknown key '" + entry.key + "'"));
+      }
+    }
+  }
 };
 
 class table_builder {

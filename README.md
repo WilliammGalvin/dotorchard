@@ -187,8 +187,9 @@ fields {
 Supported field keys are `type`, `required`, `default`, `min`, `max`,
 `min_length`, `max_length`, `min_items`, `max_items`, `unique`, `of`,
 `one_of`, `fields`, and `allow_unknown`. Supported types are `string`, `int`,
-`float`, `bool`, `list`, and `table`. Unknown document keys are errors unless
-the containing schema/table sets `allow_unknown = true`.
+`float`, `number`, `bool`, `list`, `table`, and `any`. `number` accepts either an
+integer or a float; `any` accepts every value type. Unknown document keys are
+errors unless the containing schema/table sets `allow_unknown = true`.
 
 String fields support `min_length` / `max_length`. List fields support
 `min_items` / `max_items` and `unique`. String lengths are byte counts.
@@ -237,6 +238,15 @@ if (!cfg) {
   std::cerr << render_all(cfg.error(), map);
   return 1;
 }
+```
+
+Inside a `table_reader`-based `from_value<T>`, use `finish_all()` instead of
+`finish()` to return every conversion error:
+
+```cpp
+auto result = reader.finish_all(std::move(cfg));
+if (!result)
+  std::cerr << render_all(result.error(), map);
 ```
 
 The lower-level steps are also public:
