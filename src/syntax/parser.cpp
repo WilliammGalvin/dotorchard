@@ -1,16 +1,50 @@
+#include <cerrno>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <expected>
 #include <orchard/dot/base/diagnostic.hpp>
 #include <orchard/dot/syntax/parser.hpp>
 #include <orchard/dot/syntax/token_type.hpp>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace orchard::dot {
 
 namespace {
+
+enum class double_parse_result { ok, out_of_range, malformed };
+
+double_parse_result parse_double(std::string_view text, double &out) {
+#if defined(_LIBCPP_VERSION)
+  // libc++ does not currently provide floating-point std::from_chars.
+  std::string buffer(text);
+  char *end = nullptr;
+  errno = 0;
+  out = std::strtod(buffer.c_str(), &end);
+
+  if (end != buffer.c_str() + buffer.size())
+    return double_parse_result::malformed;
+
+  if (errno == ERANGE)
+    return double_parse_result::out_of_range;
+
+  return double_parse_result::ok;
+#else
+  const auto [ptr, ec] =
+      std::from_chars(text.data(), text.data() + text.size(), out);
+
+  if (ec == std::errc::result_out_of_range)
+    return double_parse_result::out_of_range;
+
+  if (ec != std::errc{} || ptr != text.data() + text.size())
+    return double_parse_result::malformed;
+
+  return double_parse_result::ok;
+#endif
+}
 
 class parser {
 public:
@@ -291,13 +325,12 @@ private:
       text.remove_prefix(1);
 
     double v{};
-    const auto [ptr, ec] =
-        std::from_chars(text.data(), text.data() + text.size(), v);
-    if (ec == std::errc::result_out_of_range)
+    const auto result = parse_double(text, v);
+    if (result == double_parse_result::out_of_range)
       return std::unexpected(
           make_error(diag_code::float_out_of_range, tok.span));
 
-    if (ec != std::errc{} || ptr != text.data() + text.size())
+    if (result == double_parse_result::malformed)
       return std::unexpected(make_error(diag_code::malformed_number, tok.span));
 
     return value(v).with_span(tok.span);

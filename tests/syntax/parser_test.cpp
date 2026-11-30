@@ -113,6 +113,13 @@ TEST(ParserTest, RejectsIntegerOverflow) {
   EXPECT_EQ(doc.error().code, diag_code::integer_overflow);
 }
 
+TEST(ParserTest, RejectsFloatOutOfRange) {
+  source_map map;
+  auto doc = parse_string(map, "<test>", "a = 1e999;");
+  ASSERT_FALSE(doc.has_value());
+  EXPECT_EQ(doc.error().code, diag_code::float_out_of_range);
+}
+
 TEST(ParserTest, RejectsExcessiveNesting) {
   std::string text;
   for (int i = 0; i < max_nesting_depth + 2; ++i)
