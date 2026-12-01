@@ -105,9 +105,11 @@ fields {
             std::string::npos);
   EXPECT_NE(header.find("reader.optional(\"class\", out.class_);"),
             std::string::npos);
+  EXPECT_NE(header.find("from_value_all(::orchard::dot::tag<project>"),
+            std::string::npos);
   EXPECT_NE(header.find("from_value(::orchard::dot::tag<project>"),
             std::string::npos);
-  EXPECT_NE(header.find("return reader.finish(std::move(out));"),
+  EXPECT_NE(header.find("return reader.finish_all(std::move(out));"),
             std::string::npos);
 }
 

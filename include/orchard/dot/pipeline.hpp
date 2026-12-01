@@ -35,4 +35,21 @@ load_model(source_map &map, const file_path &document,
   return std::move(*model);
 }
 
+// Same as load_model, but uses from_value_all so conversions can report
+// multiple errors.
+template <class T>
+[[nodiscard]] std::expected<T, diagnostics>
+load_model_all(source_map &map, const file_path &document,
+               const file_path &schema_path) {
+  auto doc = load_verified(map, document, schema_path);
+  if (!doc)
+    return std::unexpected(std::move(doc.error()));
+
+  auto model = from_value_all<T>(*doc);
+  if (!model)
+    return std::unexpected(std::move(model.error()));
+
+  return std::move(*model);
+}
+
 } // namespace orchard::dot

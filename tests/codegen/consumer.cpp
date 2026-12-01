@@ -9,7 +9,8 @@ int main(int argc, char **argv) {
   }
 
   orchard::dot::source_map map;
-  auto model = orchard::dot::load_model<generated::cherry>(map, argv[2], argv[1]);
+  auto model =
+      orchard::dot::load_model_all<generated::cherry>(map, argv[2], argv[1]);
   if (!model) {
     std::cerr << orchard::dot::render_all(model.error(), map);
     return 1;

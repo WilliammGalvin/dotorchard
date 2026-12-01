@@ -26,6 +26,12 @@ using convert_result_all = std::expected<T, diagnostics>;
 
 template <class T> [[nodiscard]] convert_result<T> from_value(const value &v);
 
+template <class T>
+[[nodiscard]] convert_result_all<T> from_value_all(const value &v);
+
+template <class T>
+[[nodiscard]] convert_result_all<T> from_value_all(tag<T>, const value &v);
+
 [[nodiscard]] inline diagnostic mismatch_error(value_type expected,
                                                const value &got) {
   return make_error(diag_code::type_mismatch, got.span(),
@@ -152,6 +158,20 @@ from_value(tag<std::map<std::string, T>>, const value &v) {
 
 template <class T> convert_result<T> from_value(const value &v) {
   return from_value(tag<T>{}, v);
+}
+
+template <class T>
+convert_result_all<T> from_value_all(tag<T>, const value &v) {
+  auto result = from_value(tag<T>{}, v);
+  if (!result)
+    return std::unexpected(diagnostics{std::move(result.error())});
+
+  return std::move(*result);
+}
+
+template <class T>
+convert_result_all<T> from_value_all(const value &v) {
+  return from_value_all(tag<T>{}, v);
 }
 
 [[nodiscard]] inline value to_value(const value &v) { return v; }

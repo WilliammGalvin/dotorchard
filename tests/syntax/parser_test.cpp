@@ -71,6 +71,12 @@ TEST(ParserTest, PreservesInsertionOrder) {
   EXPECT_EQ(keys, (std::vector<std::string>{"b", "a", "c"}));
 }
 
+TEST(ParserTest, RejectsEmptyTokenStream) {
+  auto doc = parse(std::span<const token>{});
+  ASSERT_FALSE(doc.has_value());
+  EXPECT_EQ(doc.error().code, diag_code::unexpected_token);
+}
+
 TEST(ParserTest, RejectsDuplicateKey) {
   source_map map;
   auto doc = parse_string(map, "<test>", "a = 1; a = 2;");

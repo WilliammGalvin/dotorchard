@@ -340,6 +340,10 @@ private:
 } // namespace
 
 std::expected<value, diagnostic> parse(std::span<const token> tokens) {
+  if (tokens.empty())
+    return std::unexpected(make_error(diag_code::unexpected_token, no_span,
+                                      "empty token stream"));
+
   return parser(tokens).parse_file();
 }
 

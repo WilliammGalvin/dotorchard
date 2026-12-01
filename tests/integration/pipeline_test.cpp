@@ -21,6 +21,18 @@ convert_result<model> from_value(tag<model>, const value &v) {
   return reader.finish(std::move(m));
 }
 
+struct all_model {
+  std::string name;
+  std::int64_t version{};
+};
+
+convert_result_all<all_model> from_value_all(tag<all_model>, const value &v) {
+  table_reader reader(v);
+  all_model m;
+  reader.required("name", m.name).required("version", m.version);
+  return reader.finish_all(std::move(m));
+}
+
 } // namespace orchard::dot::test
 
 namespace {
@@ -130,6 +142,29 @@ fields {
   ASSERT_TRUE(result.has_value()) << render_all(result.error(), map);
   EXPECT_EQ(result->name, "cherry");
   EXPECT_EQ(result->version, 3);
+}
+
+TEST_F(PipelineTest, LoadModelAllReturnsAggregatedConversionErrors) {
+  write("schema.orchard", R"(
+fields {
+  name {
+    type = "string";
+  }
+
+  version {
+    type = "int";
+  }
+}
+)");
+  write("doc.orchard", "");
+
+  source_map map;
+  auto result = load_model_all<orchard::dot::test::all_model>(
+      map, dir / "doc.orchard", dir / "schema.orchard");
+  ASSERT_FALSE(result.has_value());
+  ASSERT_EQ(result.error().size(), 2u);
+  EXPECT_EQ(result.error()[0].code, diag_code::missing_key);
+  EXPECT_EQ(result.error()[1].code, diag_code::missing_key);
 }
 
 } // namespace

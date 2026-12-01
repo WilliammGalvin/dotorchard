@@ -7,3 +7,4 @@
 #include <orchard/dot/model/value.hpp>
 #include <orchard/dot/pipeline.hpp>
 #include <orchard/dot/syntax/writer.hpp>
+#include <orchard/dot/version.hpp>
