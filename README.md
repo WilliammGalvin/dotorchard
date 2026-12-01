@@ -338,6 +338,18 @@ without printing the model:
 - Syntax parsing stops at the first error.
 - Generated structs are a snapshot of the schema; regenerate after schema changes.
 
+## Documentation site
+
+The Docusaurus documentation lives in `docs/`:
+
+```sh
+cd docs
+npm install
+npm run start
+```
+
+Build the static site with `npm run build`.
+
 To use it from another CMake project:
 
 ```cmake

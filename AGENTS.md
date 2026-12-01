@@ -10,6 +10,7 @@ C++23 library (`orchard::dot`, CMake target `orchard_dot` / alias `orchard::dot`
 - `schema`: schema model, defaults, validation, and the `load_verified` / `load_model<T>` pipeline.
 - `syntax`: lexer, parser, writer.
 - `tools/gen`: `orchard-dot-gen`, which generates C++ structs and `from_value<T>` overloads from a schema. The reusable generator lives in the internal `orchard_codegen` target.
+- `docs/`: Docusaurus site; documentation source is `docs/content/`. Build with `cd docs && npm install && npm run build`.
 - `<orchard/dot.hpp>` pulls in the model/load/schema/writer APIs but not the lexer or parser headers. Include those explicitly when needed.
 
 ## Build and run
@@ -19,6 +20,7 @@ cmake -B build
 cmake --build build
 ./build/example/example example/cherry.schema.orchard example/cherry.orchard
 ./build/tools/gen/orchard-dot-gen example/cherry.schema.orchard --name cherry -o cherry.hpp
+cd docs && npm install && npm run build
 ```
 
 - Options default to ON only when this is the top-level project: `ORCHARD_DOT_BUILD_TESTS`, `ORCHARD_DOT_BUILD_EXAMPLES`, `ORCHARD_DOT_BUILD_TOOLS`, `ORCHARD_DOT_INSTALL`.
@@ -34,7 +36,7 @@ cmake --build build
 - `load_verified` returns the validated document with defaults applied. `load_model<T>` additionally calls `from_value<T>`; `load_model_all<T>` uses `from_value_all<T>` to preserve aggregated conversion errors. Schema and validation failures are returned as `diagnostics`; parser failures are a single `diagnostic` wrapped into that vector.
 - `orchard-dot-gen` emits one header with generated structs and ADL-discoverable `from_value` / `from_value_all` overloads. Non-required fields become `std::optional`, nested tables/lists of tables become nested structs, and table-level `allow_unknown` is preserved.
 - The CLI is `example [--check] <schema.orchard> <document.orchard>` and prints `render_all` diagnostics on failure.
-- CI lives at `.github/workflows/ci.yml` and runs build, tests, install, installed-package consumer build, and ASan/UBSan on Linux, macOS, and Windows. `.clang-format` exists; there is no enforced linter config.
+- CI lives at `.github/workflows/ci.yml` and runs build, tests, install, installed-package consumer build, ASan/UBSan, and the Docusaurus docs build. `.clang-format` exists; there is no enforced linter config.
 
 ## Implementation conventions
 
