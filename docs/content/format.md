@@ -56,15 +56,6 @@ Notes:
 - Single-quoted strings are accepted by the lexer but normalized to double
   quotes when written.
 
-## Current type limits
-
-Version 1.0 does not include `null`, date/time values, or multiline strings.
-Those values should be stored as strings if needed:
-
-```orchard
-created_at = "2026-12-01T12:00:00Z";
-```
-
 ## Root document
 
 The root is always a table. An empty file or a file containing only comments is
@@ -75,7 +66,6 @@ a valid empty table.
 `write()` produces normalized `.orchard` output:
 
 - keys retain insertion order
-- comments are not preserved
 - nested tables use `key { ... }`
 - long lists are wrapped using the configured `max_inline_width`
 - floating-point output is finite and platform-independent

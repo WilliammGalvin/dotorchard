@@ -106,13 +106,5 @@ Fields without `required = true` become `std::optional<T>`.
 
 ## Defaults
 
-Schema defaults are applied by `load_verified` / `load_model`, before typed
-conversion. Generated structs do not currently embed schema defaults as member
-initializers.
-
-## Current codegen limits
-
-- `one_of` fields are generated as their base type, not as C++ enums.
-- There is no custom type-mapping or field-name annotation support.
-- Generated headers are a snapshot; regenerate after schema changes.
-- The generated header is not currently wired into CMake automatically.
+Schema defaults are applied by `load_verified` / `load_model` before typed
+conversion.

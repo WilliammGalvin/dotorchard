@@ -14,8 +14,8 @@ Include the umbrella header for the normal API:
 Everything lives in `orchard::dot`.
 
 `<orchard/dot.hpp>` pulls in diagnostics, source files, load, model, schema,
-pipeline, writer, and version. It does not include the low-level lexer or parser
-headers; include those explicitly when needed.
+pipeline, writer, and version. For low-level lexer or parser APIs, include their
+headers explicitly.
 
 ## Entrypoints
 

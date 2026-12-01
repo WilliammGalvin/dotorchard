@@ -331,13 +331,6 @@ without printing the model:
 ./build/example/example --check example/cherry.schema.orchard example/cherry.orchard
 ```
 
-### Current limitations
-
-- No `null`, date/time, or multiline string types.
-- Comments and original formatting are not preserved when writing.
-- Syntax parsing stops at the first error.
-- Generated structs are a snapshot of the schema; regenerate after schema changes.
-
 ## Documentation site
 
 The Docusaurus documentation lives in `docs/`:

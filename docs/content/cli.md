@@ -49,5 +49,5 @@ bad.orchard:1:8: error: 'name': expected string, found integer [type_mismatch]
 | `1` | Parse, schema, validation, or write error |
 | `2` | Bad command-line usage |
 
-The CLI is intentionally small. The library API is the primary interface for
-embedding validation or model loading in other tools.
+The library API is the primary interface for embedding validation or model
+loading in other tools.
