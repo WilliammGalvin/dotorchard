@@ -9,6 +9,9 @@ in the same space as TOML and JSON. Files use the `.orchard` extension.
 files in many of my upcoming portfolio projects, including the orchard build system
 and the petal library.
 
+This is the `1.0` release: the file format, schema language, public C++ API, and
+generated-code contract are covered by [COMPATIBILITY.md](COMPATIBILITY.md).
+
 ## Overview
 
 This project is a C++ 23 library for creating, parsing, writing, and verifying
@@ -249,6 +252,14 @@ if (!result)
   std::cerr << render_all(result.error(), map);
 ```
 
+Use `load_model_all<T>` when the whole pipeline should report all conversion
+errors:
+
+```cpp
+auto cfg = load_model_all<target_cfg>(map, "target.orchard",
+                                      "target.schema.orchard");
+```
+
 The lower-level steps are also public:
 
 ```cpp
@@ -313,7 +324,12 @@ ctest --test-dir build --output-on-failure
 
 The example CLI takes the schema first and the document second. On success it
 prints the verified model; on failure it prints all parse, schema, and validation
-diagnostics with source snippets and exits nonzero.
+diagnostics with source snippets and exits nonzero. Use `--check` to validate
+without printing the model:
+
+```sh
+./build/example/example --check example/cherry.schema.orchard example/cherry.orchard
+```
 
 ### Current limitations
 

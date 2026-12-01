@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.0 - 2026-12-01
+
+### Added
+
+- Stable 1.0 compatibility policy and version header.
+- `from_value_all<T>` and `load_model_all<T>` for aggregated conversion errors.
+- Generated `from_value_all<T>` overloads in `orchard-dot-gen`.
+- CLI `--check` mode for validation without output.
+- Generate-list-of-list typing as nested vectors.
+- ASan/UBSan CI job and `.clang-format` configuration.
+- Installed-package consumer build in CI.
+- `CONTRIBUTING.md` and `SECURITY.md`.
+
+### Fixed
+
+- Guard against empty token streams in the public parser API.
+
 ## 0.3.0 - 2026-11-30
 
 ### Added

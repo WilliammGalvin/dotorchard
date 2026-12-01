@@ -2,7 +2,7 @@
 
 ## Project
 
-C++23 library (`orchard::dot`, CMake target `orchard_dot` / alias `orchard::dot`) for parsing, writing, and validating the `.orchard` config format. No third-party runtime dependencies; GTest is only for tests.
+C++23 library (`orchard::dot`, CMake target `orchard_dot` / alias `orchard::dot`) for parsing, writing, and validating the `.orchard` config format. No third-party runtime dependencies; GTest is only for tests. The project is at 1.0; see `COMPATIBILITY.md` before changing public API, format, schema semantics, or generated-code shape.
 
 - `include/orchard/dot/{base,model,syntax,schema}/` — public headers; `src/` mirrors that layout.
 - `base`: source spans, source files/maps, diagnostics, file I/O.
@@ -31,10 +31,10 @@ cmake --build build
 
 - Tests are wired for `base`, `model`, `schema`, `syntax`, `integration`, and `codegen`. Fixtures live under `tests/{valid,invalid,schema}` and are accessed via `fixture_path()`.
 - Schema support is implemented for `string`, `int`, `float`, `number`, `bool`, `list`, `table`, and `any`, including `required`, `default`, `min`/`max`, string length limits, list size/uniqueness constraints, `of`, `one_of`, nested `fields`, lists of tables, and `allow_unknown`.
-- `load_verified` returns the validated document with defaults applied. `load_model<T>` additionally calls `from_value<T>`. Schema and validation failures are returned as `diagnostics`; parser failures are a single `diagnostic` wrapped into that vector.
-- `orchard-dot-gen` emits one header with generated structs and ADL-discoverable `from_value<T>` overloads. Non-required fields become `std::optional`, nested tables/lists of tables become nested structs, and table-level `allow_unknown` is preserved.
-- The CLI is `example <schema.orchard> <document.orchard>` and prints `render_all` diagnostics on failure.
-- CI lives at `.github/workflows/ci.yml` and runs build, tests, and install on Linux, macOS, and Windows. There is no formatter configuration yet.
+- `load_verified` returns the validated document with defaults applied. `load_model<T>` additionally calls `from_value<T>`; `load_model_all<T>` uses `from_value_all<T>` to preserve aggregated conversion errors. Schema and validation failures are returned as `diagnostics`; parser failures are a single `diagnostic` wrapped into that vector.
+- `orchard-dot-gen` emits one header with generated structs and ADL-discoverable `from_value` / `from_value_all` overloads. Non-required fields become `std::optional`, nested tables/lists of tables become nested structs, and table-level `allow_unknown` is preserved.
+- The CLI is `example [--check] <schema.orchard> <document.orchard>` and prints `render_all` diagnostics on failure.
+- CI lives at `.github/workflows/ci.yml` and runs build, tests, install, installed-package consumer build, and ASan/UBSan on Linux, macOS, and Windows. `.clang-format` exists; there is no enforced linter config.
 
 ## Implementation conventions
 
@@ -43,4 +43,4 @@ cmake --build build
 - `value::kind()` maps directly to the variant index in `value.hpp`; do not reorder the variant alternatives. The default `value` is an empty table.
 - `table` preserves insertion order and rejects duplicate keys on insert. Writing requires a table root, identifier keys, and finite floats.
 - `load_path` rejects paths whose extension is not exactly `.orchard`.
-- Library code is compiled with `-Wall -Wextra -Wpedantic -Wconversion`; keep new code warning-clean. There is no clang-format or linter config; match the existing 2-space style.
+- Library code is compiled with `-Wall -Wextra -Wpedantic -Wconversion`; keep new code warning-clean. `.clang-format` exists; there is no enforced linter config.
