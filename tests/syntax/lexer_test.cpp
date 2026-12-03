@@ -65,6 +65,19 @@ TEST(LexerTest, SkipsCommentsAndWhitespace) {
   EXPECT_EQ((*tokens)[0].content, "foo");
 }
 
+TEST(LexerTest, LexesColonAndQuestion) {
+  auto tokens = lexer("name: string?;").lex();
+  ASSERT_TRUE(tokens.has_value());
+
+  ASSERT_EQ(tokens->size(), 6u);
+  EXPECT_EQ((*tokens)[0].type, token_type::identifier);
+  EXPECT_EQ((*tokens)[1].type, token_type::colon);
+  EXPECT_EQ((*tokens)[2].type, token_type::identifier);
+  EXPECT_EQ((*tokens)[3].type, token_type::question);
+  EXPECT_EQ((*tokens)[4].type, token_type::semi_colon);
+  EXPECT_EQ((*tokens)[5].type, token_type::eof);
+}
+
 TEST(LexerTest, ReportsUnterminatedString) {
   auto tokens = lexer("\"oops").lex();
   ASSERT_FALSE(tokens.has_value());

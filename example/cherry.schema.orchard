@@ -1,67 +1,42 @@
 fields {
-  name {
-    type = "string";
-    required = true;
+  name: string {
     min_length = 1;
   }
 
-  version {
-    type = "int";
-    required = true;
-  }
+  version: int;
 
-  opt_level {
-    type = "int";
+  opt_level: int? {
     min = 0;
     max = 3;
     default = 2;
   }
 
-  pure {
-    type = "bool";
+  pure: bool? {
     default = true;
   }
 
-  ratio {
-    type = "float";
+  ratio: float? {
     min = 0.0;
     max = 1.0;
   }
 
-  features {
-    type = "list";
+  features: list? {
     of = "string";
     min_items = 1;
     unique = true;
   }
 
-  target {
-    type = "table";
-    fields {
-      cpu {
-        type = "string";
-        required = true;
-      }
+  target: table? {
+    cpu: string;
 
-      flags {
-        type = "list";
-        of = "string";
-      }
+    flags: list? {
+      of = "string";
     }
   }
 
-  deps {
-    type = "table";
-    fields {
-      petal {
-        type = "table";
-        fields {
-          path {
-            type = "string";
-            required = true;
-          }
-        }
-      }
+  deps: table? {
+    petal: table? {
+      path: string;
     }
   }
 }

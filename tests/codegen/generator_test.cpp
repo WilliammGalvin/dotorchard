@@ -16,58 +16,31 @@ TEST(CodegenTest, GeneratesStructsAndConverters) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  name {
-    type = "string";
-    required = true;
+  name: string;
+
+  class: string?;
+
+  class_: string?;
+
+  opt: int?;
+
+  ratio: number?;
+
+  target: table? {
+    cpu: string;
   }
 
-  class {
-    type = "string";
-  }
-
-  class_ {
-    type = "string";
-  }
-
-  opt {
-    type = "int";
-  }
-
-  ratio {
-    type = "number";
-  }
-
-  target {
-    type = "table";
-    fields {
-      cpu {
-        type = "string";
-        required = true;
-      }
-    }
-  }
-
-  deps {
-    type = "list";
+  deps: list? {
     of = "table";
-    fields {
-      path {
-        type = "string";
-        required = true;
-      }
-    }
+
+    path: string;
   }
 
-  extras {
-    type = "any";
-  }
+  extras: any?;
 
-  values {
-    type = "list";
-  }
+  values: list?;
 
-  matrix {
-    type = "list";
+  matrix: list? {
     of = "list";
   }
 }
@@ -119,14 +92,10 @@ TEST(CodegenTest, PropagatesAllowUnknownToGeneratedTables) {
 allow_unknown = true;
 
 fields {
-  target {
-    type = "table";
+  target: table? {
     allow_unknown = true;
-    fields {
-      cpu {
-        type = "string";
-      }
-    }
+
+    cpu: string?;
   }
 }
 )");

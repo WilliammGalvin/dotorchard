@@ -36,22 +36,13 @@ Given:
 
 ```orchard
 fields {
-  name {
-    type = "string";
-    required = true;
-  }
+  name: string;
 
-  target {
-    type = "table";
-    fields {
-      cpu {
-        type = "string";
-        required = true;
-      }
-      flags {
-        type = "list";
-        of = "string";
-      }
+  target: table? {
+    cpu: string;
+
+    flags: list? {
+      of = "string";
     }
   }
 }
@@ -95,7 +86,7 @@ The overloads are placed in the generated namespace, so ADL makes
 | list of list | `std::vector<std::vector<::orchard::dot::value>>` |
 | table | generated nested struct |
 
-Fields without `required = true` become `std::optional<T>`.
+Fields marked with `?` become `std::optional<T>`.
 
 ## Names
 

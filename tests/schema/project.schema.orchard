@@ -1,11 +1,7 @@
 fields {
-  name {
-    type = "string";
-    required = true;
-  }
+  name: string;
 
-  count {
-    type = "int";
+  count: int? {
     default = 1;
   }
 }

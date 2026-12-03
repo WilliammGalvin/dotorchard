@@ -6,48 +6,41 @@ sidebar_position: 3
 # Schema language
 
 Schemas are ordinary `.orchard` files rooted at a `fields` table. A schema
-describes the required shape of a document.
+describes the required shape of a document. Each field declares its type
+after a colon; a trailing `?` marks the field optional (bare fields are
+required):
 
 ```orchard
 fields {
-  name {
-    type = "string";
-    required = true;
+  name: string {
     min_length = 1;
   }
 
-  opt_level {
-    type = "int";
+  opt_level: int? {
     min = 0;
     max = 3;
     default = 2;
   }
 
-  features {
-    type = "list";
+  features: list? {
     of = "string";
     min_items = 1;
     unique = true;
   }
 
-  target {
-    type = "table";
-    fields {
-      cpu {
-        type = "string";
-        required = true;
-      }
-    }
+  target: table? {
+    cpu: string;
   }
 }
 ```
 
-## Field definition keys
+## Field declarations
+
+A field is `name: type`, optionally `name: type?` when the document may
+omit it, optionally followed by a `{ ... }` block of constraint keys.
 
 | Key | Applies to | Meaning |
 | --- | --- | --- |
-| `type` | all fields | Required type name |
-| `required` | all fields | Missing field is an error |
 | `default` | all fields | Value inserted when the field is missing |
 | `min` / `max` | numeric fields | Inclusive numeric range |
 | `min_length` / `max_length` | strings | Byte length range |
@@ -55,8 +48,10 @@ fields {
 | `unique` | lists | Items must not be duplicated |
 | `of` | lists | Element type |
 | `one_of` | scalar fields | Allowed values |
-| `fields` | tables and lists of tables | Nested field schema |
 | `allow_unknown` | tables and lists of tables | Permit undeclared keys |
+
+Table and list-of-table fields declare their nested fields directly inside
+their block.
 
 ## Types
 
@@ -73,40 +68,27 @@ fields {
 
 ## Nested tables
 
-Use a nested `fields` table:
+Declare nested fields directly inside the table block:
 
 ```orchard
 fields {
-  target {
-    type = "table";
-    fields {
-      cpu {
-        type = "string";
-        required = true;
-      }
-    }
+  target: table {
+    cpu: string;
   }
 }
 ```
 
 ## Lists of tables
 
-Use `of = "table"` together with `fields`:
+Use `of = "table"` together with nested fields declared directly:
 
 ```orchard
 fields {
-  dependencies {
-    type = "list";
+  dependencies: list {
     of = "table";
-    fields {
-      name {
-        type = "string";
-        required = true;
-      }
-      version {
-        type = "string";
-      }
-    }
+
+    name: string;
+    version: string?;
   }
 }
 ```
@@ -122,9 +104,7 @@ Unknown document keys are errors by default. Allow them at the schema root:
 allow_unknown = true;
 
 fields {
-  name {
-    type = "string";
-  }
+  name: string?;
 }
 ```
 
@@ -132,14 +112,10 @@ Or on a specific table:
 
 ```orchard
 fields {
-  metadata {
-    type = "table";
+  metadata: table? {
     allow_unknown = true;
-    fields {
-      owner {
-        type = "string";
-      }
-    }
+
+    owner: string?;
   }
 }
 ```
@@ -147,12 +123,11 @@ fields {
 ## Defaults
 
 Defaults are applied before validation. A field with a default satisfies
-`required` even when the document omits it.
+its requiredness even when the document omits it.
 
 ```orchard
 fields {
-  opt_level {
-    type = "int";
+  opt_level: int? {
     default = 2;
   }
 }

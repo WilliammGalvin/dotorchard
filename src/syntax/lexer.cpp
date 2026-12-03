@@ -100,6 +100,12 @@ lexer::lex_result lexer::_lex_symbol() {
   case '=':
     type = token_type::equals;
     break;
+  case ':':
+    type = token_type::colon;
+    break;
+  case '?':
+    type = token_type::question;
+    break;
   case ';':
     type = token_type::semi_colon;
     break;

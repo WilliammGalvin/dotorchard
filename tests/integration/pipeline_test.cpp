@@ -62,13 +62,9 @@ protected:
 TEST_F(PipelineTest, AppliesDefaultsAndValidates) {
   write("schema.orchard", R"(
 fields {
-  name {
-    type = "string";
-    required = true;
-  }
+  name: string;
 
-  level {
-    type = "int";
+  level: int? {
     default = 2;
   }
 }
@@ -88,10 +84,7 @@ fields {
 TEST_F(PipelineTest, ReturnsValidationDiagnostics) {
   write("schema.orchard", R"(
 fields {
-  name {
-    type = "string";
-    required = true;
-  }
+  name: string;
 }
 )");
   write("doc.orchard", "name = 1;\nextra = 2;");
@@ -110,7 +103,7 @@ fields {
 }
 
 TEST_F(PipelineTest, ReturnsSchemaDiagnostics) {
-  write("schema.orchard", "fields { name { type = \"wat\"; } }");
+  write("schema.orchard", "fields { name: wat; }");
   write("doc.orchard", "name = \"x\";");
 
   source_map map;
@@ -123,15 +116,9 @@ TEST_F(PipelineTest, ReturnsSchemaDiagnostics) {
 TEST_F(PipelineTest, LoadModelConvertsAfterValidation) {
   write("schema.orchard", R"(
 fields {
-  name {
-    type = "string";
-    required = true;
-  }
+  name: string;
 
-  version {
-    type = "int";
-    required = true;
-  }
+  version: int;
 }
 )");
   write("doc.orchard", "name = \"cherry\";\nversion = 3;");
@@ -147,13 +134,9 @@ fields {
 TEST_F(PipelineTest, LoadModelAllReturnsAggregatedConversionErrors) {
   write("schema.orchard", R"(
 fields {
-  name {
-    type = "string";
-  }
+  name: string?;
 
-  version {
-    type = "int";
-  }
+  version: int?;
 }
 )");
   write("doc.orchard", "");

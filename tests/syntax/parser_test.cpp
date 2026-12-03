@@ -126,6 +126,15 @@ TEST(ParserTest, RejectsFloatOutOfRange) {
   EXPECT_EQ(doc.error().code, diag_code::float_out_of_range);
 }
 
+TEST(ParserTest, RejectsSchemaDeclarationSyntax) {
+  source_map map;
+  auto doc = parse_string(map, "<test>", "name: string;");
+  ASSERT_FALSE(doc.has_value());
+  EXPECT_EQ(doc.error().code, diag_code::unexpected_token);
+  EXPECT_NE(doc.error().message.find("'=' or '{' after key"),
+            std::string::npos);
+}
+
 TEST(ParserTest, RejectsExcessiveNesting) {
   std::string text;
   for (int i = 0; i < max_nesting_depth + 2; ++i)

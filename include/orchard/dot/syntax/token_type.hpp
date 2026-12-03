@@ -15,6 +15,8 @@ enum class token_type : std::uint8_t {
   false_literal,
 
   equals,
+  colon,
+  question,
   semi_colon,
   comma,
   left_brace,
@@ -44,6 +46,10 @@ inline constexpr std::string_view to_str(token_type type) noexcept {
 
   case token_type::equals:
     return "equals";
+  case token_type::colon:
+    return "colon";
+  case token_type::question:
+    return "question";
   case token_type::semi_colon:
     return "semi_colon";
   case token_type::comma:

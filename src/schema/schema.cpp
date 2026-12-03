@@ -4,10 +4,13 @@
 #include <optional>
 #include <orchard/dot/load.hpp>
 #include <orchard/dot/schema/schema.hpp>
+#include <orchard/dot/syntax/lexer.hpp>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include "schema/schema_syntax.hpp"
 
 namespace orchard::dot {
 
@@ -507,8 +510,8 @@ build_field(std::string name, source_span span, const table &definition,
     if (!is_table_like(field)) {
       invalid(errors, fields->span(),
               field_label(field.name) +
-                  " 'fields' is only valid for table fields and lists of "
-                  "tables");
+                  " nested fields are only valid for table fields and lists "
+                  "of tables");
     } else if (const auto *nested = fields->as_table()) {
       field.fields = build_fields(*nested, errors, depth + 1);
     } else {
@@ -517,11 +520,12 @@ build_field(std::string name, source_span span, const table &definition,
     }
   } else if (field.type == schema_type::table) {
     invalid(errors, span,
-            field_label(field.name) + " table fields require 'fields'");
+            field_label(field.name) + " table fields require nested fields");
   } else if (field.type == schema_type::list &&
              field.element_type == schema_type::table) {
     invalid(errors, span,
-            field_label(field.name) + " lists of tables require 'fields'");
+            field_label(field.name) +
+                " lists of tables require nested fields");
   }
 
   if (!field.one_of.empty()) {
@@ -685,9 +689,14 @@ bool matches(schema_type schema, value_type value) noexcept {
   return false;
 }
 
-std::expected<schema, diagnostics>
-parse_schema(source_map &map, std::string name, std::string text) {
-  auto doc = parse_string(map, std::move(name), std::move(text));
+std::expected<schema, diagnostics> parse_schema_tokens(const source_map &map,
+                                                             file_id id) {
+  const auto &file = map.get(id);
+  auto tokens = lexer(file.text(), id).lex();
+  if (!tokens)
+    return std::unexpected(diagnostics{std::move(tokens.error())});
+
+  auto doc = detail::parse_schema_value(*tokens);
   if (!doc)
     return std::unexpected(diagnostics{std::move(doc.error())});
 
@@ -695,12 +704,25 @@ parse_schema(source_map &map, std::string name, std::string text) {
 }
 
 std::expected<schema, diagnostics>
-load_schema(source_map &map, const file_path &path) {
-  auto doc = load_path(map, path);
-  if (!doc)
-    return std::unexpected(diagnostics{std::move(doc.error())});
+parse_schema(source_map &map, std::string name, std::string text) {
+  auto id = map.add(name, std::move(text));
+  if (!id)
+    return std::unexpected(diagnostics{make_io_error(name, id.error())});
 
-  return finish_schema(std::move(*doc), {});
+  return parse_schema_tokens(map, *id);
+}
+
+std::expected<schema, diagnostics>
+load_schema(source_map &map, const file_path &path) {
+  if (path.extension() != ".orchard")
+    return std::unexpected(
+        diagnostics{make_io_error(path, io_error::not_orchard_file)});
+
+  auto id = map.add_file(path);
+  if (!id)
+    return std::unexpected(diagnostics{make_io_error(path, id.error())});
+
+  return parse_schema_tokens(map, *id);
 }
 
 } // namespace orchard::dot

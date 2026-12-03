@@ -8,8 +8,7 @@ using namespace orchard::dot;
 
 TEST(ValidatorTest, ReportsMissingRequiredKey) {
   source_map map;
-  auto s = parse_schema(map, "<schema>",
-                        R"(fields { name { type = "string"; required = true; } })");
+  auto s = parse_schema(map, "<schema>", R"(fields { name: string; })");
   auto doc = parse_string(map, "<doc>", "");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
   ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
@@ -22,8 +21,7 @@ TEST(ValidatorTest, ReportsMissingRequiredKey) {
 
 TEST(ValidatorTest, ReportsUnknownKey) {
   source_map map;
-  auto s = parse_schema(map, "<schema>",
-                        R"(fields { name { type = "string"; } })");
+  auto s = parse_schema(map, "<schema>", R"(fields { name: string; })");
   auto doc = parse_string(map, "<doc>", "name = \"x\"; extra = 1;");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
   ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
@@ -36,8 +34,7 @@ TEST(ValidatorTest, ReportsUnknownKey) {
 
 TEST(ValidatorTest, ReportsTypeMismatch) {
   source_map map;
-  auto s = parse_schema(map, "<schema>",
-                        R"(fields { name { type = "string"; } })");
+  auto s = parse_schema(map, "<schema>", R"(fields { name: string; })");
   auto doc = parse_string(map, "<doc>", "name = 1;");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
   ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
@@ -51,8 +48,7 @@ TEST(ValidatorTest, ReportsIntegerRange) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  level {
-    type = "int";
+  level: int? {
     min = 0;
     max = 3;
   }
@@ -72,8 +68,7 @@ TEST(ValidatorTest, ReportsOneOfFailure) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  mode {
-    type = "string";
+  mode: string? {
     one_of = ["debug", "release"];
   }
 }
@@ -91,8 +86,7 @@ TEST(ValidatorTest, ReportsListElementMismatch) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  features {
-    type = "list";
+  features: list? {
     of = "string";
   }
 }
@@ -111,14 +105,8 @@ TEST(ValidatorTest, ValidatesNestedTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  target {
-    type = "table";
-    fields {
-      cpu {
-        type = "string";
-        required = true;
-      }
-    }
+  target: table {
+    cpu: string;
   }
 }
 )");
@@ -137,9 +125,7 @@ TEST(ValidatorTest, RootAllowUnknownSuppressesUnknownKeys) {
   auto s = parse_schema(map, "<schema>", R"(
 allow_unknown = true;
 fields {
-  name {
-    type = "string";
-  }
+  name: string?;
 }
 )");
   auto doc = parse_string(map, "<doc>", "name = \"x\"; extra = 1;");
@@ -153,14 +139,9 @@ TEST(ValidatorTest, TableAllowUnknownSuppressesNestedUnknownKeys) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  target {
-    type = "table";
+  target: table {
     allow_unknown = true;
-    fields {
-      cpu {
-        type = "string";
-      }
-    }
+    cpu: string?;
   }
 }
 )");
@@ -175,9 +156,7 @@ TEST(ValidatorTest, DefaultSatisfiesRequiredField) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  name {
-    type = "string";
-    required = true;
+  name: string {
     default = "default-name";
   }
 }
@@ -193,8 +172,7 @@ TEST(ValidatorTest, AppliesTopLevelDefaults) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  opt {
-    type = "int";
+  opt: int? {
     default = 2;
   }
 }
@@ -215,13 +193,9 @@ TEST(ValidatorTest, AppliesNestedDefaults) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  target {
-    type = "table";
-    fields {
-      opt {
-        type = "int";
-        default = 2;
-      }
+  target: table? {
+    opt: int? {
+      default = 2;
     }
   }
 }
@@ -275,15 +249,10 @@ TEST(ValidatorTest, ValidatesListsOfTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  items {
-    type = "list";
+  items: list? {
     of = "table";
-    fields {
-      name {
-        type = "string";
-        required = true;
-      }
-    }
+
+    name: string;
   }
 }
 )");
@@ -299,15 +268,10 @@ TEST(ValidatorTest, ReportsNestedErrorsInListsOfTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  items {
-    type = "list";
+  items: list? {
     of = "table";
-    fields {
-      name {
-        type = "string";
-        required = true;
-      }
-    }
+
+    name: string;
   }
 }
 )");
@@ -330,15 +294,11 @@ TEST(ValidatorTest, ListOfTablesCanAllowUnknownKeys) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  items {
-    type = "list";
+  items: list? {
     of = "table";
     allow_unknown = true;
-    fields {
-      name {
-        type = "string";
-      }
-    }
+
+    name: string?;
   }
 }
 )");
@@ -354,19 +314,13 @@ TEST(ValidatorTest, AppliesDefaultsInsideListsOfTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  items {
-    type = "list";
+  items: list? {
     of = "table";
-    fields {
-      name {
-        type = "string";
-        required = true;
-      }
 
-      enabled {
-        type = "bool";
-        default = true;
-      }
+    name: string;
+
+    enabled: bool? {
+      default = true;
     }
   }
 }
@@ -392,20 +346,14 @@ TEST(ValidatorTest, AppliesDefaultListsOfTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  items {
-    type = "list";
+  items: list? {
     of = "table";
     default = [{ name = "x"; }];
-    fields {
-      name {
-        type = "string";
-        required = true;
-      }
 
-      enabled {
-        type = "bool";
-        default = true;
-      }
+    name: string;
+
+    enabled: bool? {
+      default = true;
     }
   }
 }
@@ -429,8 +377,7 @@ TEST(ValidatorTest, ReportsStringLengthViolations) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  name {
-    type = "string";
+  name: string? {
     min_length = 3;
     max_length = 5;
   }
@@ -459,8 +406,7 @@ TEST(ValidatorTest, ReportsListSizeAndUniquenessViolations) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  tags {
-    type = "list";
+  tags: list? {
     of = "string";
     min_items = 1;
     max_items = 2;
@@ -498,14 +444,12 @@ TEST(ValidatorTest, AcceptsValuesAtConstraintBoundaries) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  name {
-    type = "string";
+  name: string? {
     min_length = 3;
     max_length = 5;
   }
 
-  tags {
-    type = "list";
+  tags: list? {
     of = "string";
     min_items = 1;
     max_items = 2;
@@ -524,8 +468,7 @@ TEST(ValidatorTest, NumberAcceptsIntAndFloat) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  count {
-    type = "number";
+  count: number? {
     min = 0;
     max = 10;
   }
@@ -556,8 +499,7 @@ TEST(ValidatorTest, NumberUsesFloatBoundsWhenPresent) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  ratio {
-    type = "number";
+  ratio: number? {
     min = 0.5;
     max = 1.5;
   }
@@ -580,9 +522,7 @@ TEST(ValidatorTest, AnyAcceptsEveryValueKind) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  payload {
-    type = "any";
-  }
+  payload: any?;
 }
 )");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);

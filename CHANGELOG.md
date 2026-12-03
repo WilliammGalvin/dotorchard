@@ -4,6 +4,10 @@
 
 ### Added
 
+- Schema declaration syntax: fields declare their type with `name: type`,
+  a trailing `?` marks the field optional, and nested fields are declared
+  directly (replaces the `type`, `required`, and nested `fields` keys).
+  Bare `name: type` fields are now required.
 - Stable 1.0 compatibility policy and version header.
 - `from_value_all<T>` and `load_model_all<T>` for aggregated conversion errors.
 - Generated `from_value_all<T>` overloads in `orchard-dot-gen`.

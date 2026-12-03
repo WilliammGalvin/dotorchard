@@ -10,31 +10,20 @@ TEST(SchemaTest, ParsesFieldsAndNestedTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  name {
-    type = "string";
-    required = true;
-  }
+  name: string;
 
-  opt {
-    type = "int";
+  opt: int? {
     min = 0;
     max = 3;
     default = 2;
   }
 
-  features {
-    type = "list";
+  features: list? {
     of = "string";
   }
 
-  target {
-    type = "table";
-    fields {
-      cpu {
-        type = "string";
-        required = true;
-      }
-    }
+  target: table? {
+    cpu: string;
   }
 }
 )");
@@ -50,6 +39,7 @@ fields {
   const auto *opt = s->find("opt");
   ASSERT_NE(opt, nullptr);
   EXPECT_EQ(opt->type, schema_type::integer);
+  EXPECT_FALSE(opt->required);
   ASSERT_TRUE(opt->min.has_value());
   ASSERT_TRUE(opt->max.has_value());
   ASSERT_TRUE(opt->default_value.has_value());
@@ -66,6 +56,26 @@ fields {
   EXPECT_NE(find_field(target->fields, "cpu"), nullptr);
 }
 
+TEST(SchemaTest, MarksBareFieldsRequiredAndQuestionOptional) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  name: string;
+  nick: string?;
+}
+)");
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  const auto *name = s->find("name");
+  ASSERT_NE(name, nullptr);
+  EXPECT_TRUE(name->required);
+
+  const auto *nick = s->find("nick");
+  ASSERT_NE(nick, nullptr);
+  EXPECT_FALSE(nick->required);
+}
+
 TEST(SchemaTest, RequiresFieldsTable) {
   source_map map;
   auto s = parse_schema(map, "<schema>", "allow_unknown = true;");
@@ -77,8 +87,7 @@ TEST(SchemaTest, RequiresFieldsTable) {
 
 TEST(SchemaTest, RejectsUnknownType) {
   source_map map;
-  auto s = parse_schema(map, "<schema>",
-                        R"(fields { name { type = "wat"; } })");
+  auto s = parse_schema(map, "<schema>", R"(fields { name: wat; })");
 
   ASSERT_FALSE(s.has_value());
   EXPECT_NE(s.error().front().message.find("unknown type"),
@@ -89,8 +98,7 @@ TEST(SchemaTest, RejectsUnknownSchemaKey) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  name {
-    type = "string";
+  name: string {
     option = true;
   }
 }
@@ -100,12 +108,88 @@ fields {
   EXPECT_NE(s.error().front().message.find("unknown key"), std::string::npos);
 }
 
+TEST(SchemaTest, RejectsLegacyTypeKey) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  name: string {
+    type = "string";
+  }
+}
+)");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("'type'"), std::string::npos);
+}
+
+TEST(SchemaTest, RejectsLegacyRequiredKey) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  name: string? {
+    required = true;
+  }
+}
+)");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("'required'"), std::string::npos);
+}
+
+TEST(SchemaTest, RejectsLegacyFieldsBlock) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  target: table? {
+    fields {
+      cpu: string;
+    }
+  }
+}
+)");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_EQ(s.error().front().code, diag_code::unexpected_token);
+}
+
+TEST(SchemaTest, RejectsDeclOutsideFieldsTable) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", "name: string;");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("inside a 'fields' table"),
+            std::string::npos);
+}
+
+TEST(SchemaTest, RejectsDuplicateField) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+fields {
+  name: string;
+  name: int?;
+}
+)");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_EQ(s.error().front().code, diag_code::duplicate_key);
+}
+
+TEST(SchemaTest, RejectsDeclMissingTerminator) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", "fields { name: string }");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_EQ(s.error().front().code, diag_code::unexpected_token);
+}
+
 TEST(SchemaTest, RejectsBadDefaultType) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  opt {
-    type = "int";
+  opt: int? {
     default = "two";
   }
 }
@@ -119,16 +203,11 @@ TEST(SchemaTest, ParsesListOfTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  items {
-    type = "list";
+  items: list? {
     of = "table";
     allow_unknown = false;
-    fields {
-      name {
-        type = "string";
-        required = true;
-      }
-    }
+
+    name: string;
   }
 }
 )");
@@ -147,25 +226,23 @@ TEST(SchemaTest, RejectsListOfTablesWithoutFields) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  items {
-    type = "list";
+  items: list {
     of = "table";
   }
 }
 )");
 
   ASSERT_FALSE(s.has_value());
-  EXPECT_NE(s.error().front().message.find("require 'fields'"),
+  EXPECT_NE(s.error().front().message.find("require nested fields"),
             std::string::npos);
 }
 
 TEST(SchemaTest, RejectsTableWithoutFields) {
   source_map map;
-  auto s = parse_schema(map, "<schema>",
-                        R"(fields { target { type = "table"; } })");
+  auto s = parse_schema(map, "<schema>", "fields { target: table; }");
 
   ASSERT_FALSE(s.has_value());
-  EXPECT_NE(s.error().front().message.find("require 'fields'"),
+  EXPECT_NE(s.error().front().message.find("require nested fields"),
             std::string::npos);
 }
 
@@ -189,14 +266,12 @@ TEST(SchemaTest, ParsesStringAndListConstraints) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  name {
-    type = "string";
+  name: string? {
     min_length = 2;
     max_length = 8;
   }
 
-  tags {
-    type = "list";
+  tags: list? {
     of = "string";
     min_items = 1;
     max_items = 3;
@@ -226,14 +301,12 @@ TEST(SchemaTest, RejectsConstraintsOnWrongTypes) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  name {
-    type = "string";
+  name: string? {
     min_items = 1;
     unique = true;
   }
 
-  tags {
-    type = "list";
+  tags: list? {
     of = "string";
     min_length = 1;
   }
@@ -248,14 +321,12 @@ TEST(SchemaTest, RejectsNegativeAndInvertedConstraints) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  name {
-    type = "string";
+  name: string? {
     min_length = 5;
     max_length = 2;
   }
 
-  tags {
-    type = "list";
+  tags: list? {
     of = "string";
     min_items = -1;
     max_items = 0;
@@ -271,8 +342,7 @@ TEST(SchemaTest, RejectsDefaultViolatingConstraints) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  name {
-    type = "string";
+  name: string? {
     min_length = 3;
     default = "ab";
   }
@@ -287,15 +357,12 @@ TEST(SchemaTest, ParsesNumberAndAnyTypes) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  count {
-    type = "number";
+  count: number? {
     min = 0;
     max = 10.5;
   }
 
-  payload {
-    type = "any";
-  }
+  payload: any?;
 }
 )");
 
@@ -315,8 +382,7 @@ TEST(SchemaTest, RejectsInvalidNumberDefault) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 fields {
-  count {
-    type = "number";
+  count: number? {
     default = "many";
   }
 }

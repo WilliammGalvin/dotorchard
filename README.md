@@ -154,42 +154,35 @@ auto text = write(cfg);
 
 ### Validate with a schema
 
-Schemas are ordinary `.orchard` files rooted at a `fields` table:
+Schemas are ordinary `.orchard` files rooted at a `fields` table. Each field
+declares its type after a colon; a trailing `?` marks the field optional
+(bare fields are required):
 
 ```JSON
 fields {
-  name {
-    type = "string";
-    required = true;
+  name: string {
     min_length = 1;
   }
-  opt_level {
-    type = "int";
+  opt_level: int? {
     min = 0;
     max = 3;
     default = 2;
   }
-  features {
-    type = "list";
+  features: list? {
     of = "string";
     min_items = 1;
     unique = true;
   }
-  target {
-    type = "table";
-    fields {
-      cpu {
-        type = "string";
-        required = true;
-      }
-    }
+  target: table? {
+    cpu: string;
   }
 }
 ```
 
-Supported field keys are `type`, `required`, `default`, `min`, `max`,
+Fields are written `name: type` (or `name: type?` when optional), optionally
+followed by a `{ ... }` block of constraint keys: `default`, `min`, `max`,
 `min_length`, `max_length`, `min_items`, `max_items`, `unique`, `of`,
-`one_of`, `fields`, and `allow_unknown`. Supported types are `string`, `int`,
+`one_of`, and `allow_unknown`. Supported types are `string`, `int`,
 `float`, `number`, `bool`, `list`, `table`, and `any`. `number` accepts either an
 integer or a float; `any` accepts every value type. Unknown document keys are
 errors unless the containing schema/table sets `allow_unknown = true`.
@@ -197,20 +190,15 @@ errors unless the containing schema/table sets `allow_unknown = true`.
 String fields support `min_length` / `max_length`. List fields support
 `min_items` / `max_items` and `unique`. String lengths are byte counts.
 
-Lists of tables use `of = "table"` with a nested `fields` table:
+Lists of tables use `of = "table"` with nested fields declared directly:
 
 ```orchard
-dependencies {
-  type = "list";
-  of = "table";
-  fields {
-    name {
-      type = "string";
-      required = true;
-    }
-    version {
-      type = "string";
-    }
+fields {
+  dependencies: list {
+    of = "table";
+
+    name: string;
+    version: string?;
   }
 }
 ```
