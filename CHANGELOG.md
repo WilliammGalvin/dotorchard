@@ -16,6 +16,13 @@
 - ASan/UBSan CI job and `.clang-format` configuration.
 - Installed-package consumer build in CI.
 - `CONTRIBUTING.md` and `SECURITY.md`.
+- Schema directives: `@schema`, `@no-schema`, and `@contained` declare how a
+  document's schema is resolved, with a sibling `<stem>.schema.orchard`
+  fallback that fails closed with `missing_schema` when nothing resolves.
+- `load_auto` entry point (file and string overloads) implementing the
+  directive/sibling resolution; the example CLI takes a single document path.
+- `examples/` directory (renamed from `example/`) with one runnable file per
+  schema-inclusion mode.
 
 ### Fixed
 
