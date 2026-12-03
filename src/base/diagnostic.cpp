@@ -57,6 +57,9 @@ std::string_view code_name(diag_code code) noexcept {
     return "non_finite_float";
   case diag_code::root_not_table:
     return "root_not_table";
+
+  case diag_code::missing_schema:
+    return "missing_schema";
   }
 
   return "unknown";
@@ -114,6 +117,9 @@ std::string_view default_message(diag_code code) noexcept {
     return "nan and inf cannot be written";
   case diag_code::root_not_table:
     return "document root must be a table";
+
+  case diag_code::missing_schema:
+    return "no schema found for document";
   }
 
   return "error";

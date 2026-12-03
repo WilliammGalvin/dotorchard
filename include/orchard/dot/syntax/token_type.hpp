@@ -24,6 +24,10 @@ enum class token_type : std::uint8_t {
   left_bracket,
   right_bracket,
 
+  directive_schema,
+  directive_no_schema,
+  directive_contained,
+
   unknown,
   eof,
 };
@@ -62,6 +66,13 @@ inline constexpr std::string_view to_str(token_type type) noexcept {
     return "left_bracket";
   case token_type::right_bracket:
     return "right_bracket";
+
+  case token_type::directive_schema:
+    return "directive_schema";
+  case token_type::directive_no_schema:
+    return "directive_no_schema";
+  case token_type::directive_contained:
+    return "directive_contained";
 
   case token_type::eof:
     return "eof";

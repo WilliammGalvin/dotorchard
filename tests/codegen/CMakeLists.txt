@@ -16,12 +16,12 @@ if(TARGET orchard_dot_gen)
   add_custom_command(
     OUTPUT ${generated_cherry_header}
     COMMAND $<TARGET_FILE:orchard_dot_gen>
-            ${PROJECT_SOURCE_DIR}/example/cherry.schema.orchard
+            ${PROJECT_SOURCE_DIR}/examples/cherry.schema.orchard
             --name cherry
             --namespace generated
             --output ${generated_cherry_header}
     DEPENDS orchard_dot_gen
-            ${PROJECT_SOURCE_DIR}/example/cherry.schema.orchard
+            ${PROJECT_SOURCE_DIR}/examples/cherry.schema.orchard
     VERBATIM)
 
   add_custom_target(orchard_generated_cherry
@@ -45,6 +45,6 @@ if(TARGET orchard_dot_gen)
 
   add_test(NAME orchard_codegen_compile_test
     COMMAND orchard_codegen_consumer
-            ${PROJECT_SOURCE_DIR}/example/cherry.schema.orchard
-            ${PROJECT_SOURCE_DIR}/example/cherry.orchard)
+            ${PROJECT_SOURCE_DIR}/examples/cherry.schema.orchard
+            ${PROJECT_SOURCE_DIR}/examples/cherry.orchard)
 endif()

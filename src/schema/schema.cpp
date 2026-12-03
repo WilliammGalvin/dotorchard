@@ -725,4 +725,12 @@ load_schema(source_map &map, const file_path &path) {
   return parse_schema_tokens(map, *id);
 }
 
+namespace detail {
+
+std::expected<schema, diagnostics> build_schema_from_value(value doc) {
+  return finish_schema(std::move(doc), {});
+}
+
+} // namespace detail
+
 } // namespace orchard::dot

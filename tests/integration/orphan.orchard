@@ -1,0 +1,2 @@
+# No directive and no sibling orphan.schema.orchard: loading must fail closed.
+title = "unresolvable";

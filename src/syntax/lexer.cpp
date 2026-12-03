@@ -42,6 +42,10 @@ constexpr bool is_escape(char c) {
   }
 }
 
+constexpr bool is_directive_continue(char c) {
+  return is_alpha(c) || is_digit(c) || c == '-' || c == '_';
+}
+
 } // namespace
 
 std::expected<lexer::token_list, diagnostic> lexer::lex() {
@@ -80,6 +84,9 @@ void lexer::_skip_whitespace_and_comments() noexcept {
 
 lexer::lex_result lexer::_lex_next() {
   const char c = _peek();
+  if (c == '@')
+    return _lex_directive();
+
   if (is_quote(c))
     return _lex_string();
 
@@ -137,6 +144,29 @@ lexer::lex_result lexer::_lex_ident() {
   const auto begin = _pos;
   _advance_while(is_ident_continue);
   return _make(token_type::identifier, begin);
+}
+
+lexer::lex_result lexer::_lex_directive() {
+  const auto begin = _pos;
+  _advance(); // consume '@'
+
+  const auto word_begin = _pos;
+  _advance_while(is_directive_continue);
+  const std::string_view word = _source.substr(word_begin, _pos - word_begin);
+
+  token_type type{};
+  if (word == "schema")
+    type = token_type::directive_schema;
+  else if (word == "no-schema")
+    type = token_type::directive_no_schema;
+  else if (word == "contained")
+    type = token_type::directive_contained;
+  else
+    return std::unexpected(make_error(
+        diag_code::unexpected_character, _span(begin, _pos),
+        "unknown directive '@" + std::string(word) + "'"));
+
+  return _make(type, begin);
 }
 
 lexer::lex_result lexer::_lex_string() {

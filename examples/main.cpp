@@ -5,14 +5,13 @@
 namespace {
 
 int usage() {
-  std::cerr << "usage: example [--check] <schema.orchard> <document.orchard>\n";
+  std::cerr << "usage: example [--check] <document.orchard>\n";
   return 2;
 }
 
 } // namespace
 
 int main(int argc, char **argv) {
-  const char *schema_path = nullptr;
   const char *document_path = nullptr;
   bool check_only = false;
 
@@ -22,19 +21,17 @@ int main(int argc, char **argv) {
       continue;
     }
 
-    if (!schema_path)
-      schema_path = argv[i];
-    else if (!document_path)
+    if (!document_path)
       document_path = argv[i];
     else
       return usage();
   }
 
-  if (!schema_path || !document_path)
+  if (!document_path)
     return usage();
 
   orchard::dot::source_map map;
-  auto doc = orchard::dot::load_verified(map, document_path, schema_path);
+  auto doc = orchard::dot::load_auto(map, document_path);
   if (!doc) {
     std::cerr << orchard::dot::render_all(doc.error(), map);
     return 1;

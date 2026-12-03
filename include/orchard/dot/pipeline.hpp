@@ -9,6 +9,7 @@
 #include <orchard/dot/model/value.hpp>
 #include <orchard/dot/schema/schema.hpp>
 #include <orchard/dot/schema/validator.hpp>
+#include <string>
 #include <utility>
 
 namespace orchard::dot {
@@ -51,5 +52,27 @@ load_model_all(source_map &map, const file_path &document,
 
   return std::move(*model);
 }
+
+// Auto-resolving loader: parses the document, resolves its schema from the
+// top-of-file directive (or the sibling `<stem>.schema.orchard` convention
+// when there is no directive), applies defaults, validates, and returns the
+// verified document.
+//
+// Resolution order:
+// - `@schema "path"`: the schema at that path, resolved relative to the
+//   document file's directory.
+// - `@no-schema`: no validation; the parsed value is returned as-is.
+// - `@contained`: the schema is embedded in a top-level `schema { ... }`
+//   table, which is stripped before validation.
+// - no directive: the sibling `<stem>.schema.orchard` next to the document
+//   when one exists, otherwise a `missing_schema` diagnostic (fail-closed).
+[[nodiscard]] std::expected<value, diagnostics>
+load_auto(source_map &map, const file_path &document);
+
+// String overload of load_auto. `@schema` paths resolve against the current
+// working directory and the sibling default is unavailable, so a document
+// without a directive fails with `missing_schema`.
+[[nodiscard]] std::expected<value, diagnostics>
+load_auto(source_map &map, std::string name, std::string text);
 
 } // namespace orchard::dot

@@ -1,0 +1,16 @@
+fields {
+  make: string {
+    min_length = 1;
+  }
+
+  model: string;
+
+  year: int {
+    min = 1886;
+    max = 2100;
+  }
+
+  electric: bool? {
+    default = false;
+  }
+}

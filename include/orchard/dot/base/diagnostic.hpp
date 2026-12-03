@@ -48,6 +48,9 @@ enum class diag_code : std::uint16_t {
   invalid_key,
   non_finite_float,
   root_not_table,
+
+  // auto-load (schema-directive resolution)
+  missing_schema,
 };
 
 struct diagnostic_note {

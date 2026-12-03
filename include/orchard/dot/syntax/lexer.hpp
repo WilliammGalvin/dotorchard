@@ -69,6 +69,7 @@ private:
   }
 
   lex_result _lex_next();
+  lex_result _lex_directive();
   lex_result _lex_string();
   lex_result _lex_number();
   lex_result _lex_symbol();

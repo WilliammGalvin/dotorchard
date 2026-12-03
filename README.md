@@ -2,8 +2,12 @@
 
 [![CI](https://github.com/WilliammGalvin/dotorchard/actions/workflows/ci.yml/badge.svg)](https://github.com/WilliammGalvin/dotorchard/actions/workflows/ci.yml)
 
-`dot.orchard` is a human-readable file format for storing data,
-in the same space as TOML and JSON. Files use the `.orchard` extension.
+`dot.orchard` is a strict, schema-first data format: a document is only valid
+if a schema declares everything in it. TOML and JSON accept anything
+well-formed; orchard rejects anything undeclared. Unknown keys are errors
+unless the schema opts in with `allow_unknown`, `int` and `float` are distinct
+types, and documents are never silently left unvalidated — loading fails
+closed when no schema can be resolved. Files use the `.orchard` extension.
 
 `.orchard` files are the format behind the manifest and configuration
 files in many of my upcoming portfolio projects, including the orchard build system
@@ -14,8 +18,11 @@ generated-code contract are covered by [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Overview
 
-This project is a C++ 23 library for creating, parsing, writing, and verifying
-`.orchard` files efficiently and conveniently.
+This project is a C++23 library for verifying `.orchard` files against a
+schema first, and for creating, parsing, and writing them second.
+Validation is the default path, not an afterthought: the verified pipeline
+loads the schema, parses the document, applies defaults, and rejects the
+document when anything is missing, undeclared, mistyped, or out of range.
 
 Everything is hand-rolled, with no third-party dependencies. There are
 a few central pieces of this project:
@@ -271,13 +278,52 @@ if (has_errors(errors)) {
 }
 ```
 
+### Schema resolution
+
+Documents declare which schema validates them with a top-of-file directive.
+Only whitespace and `#` comments may precede the directive. At most one
+directive is allowed per file: duplicates, combinations, and any other
+`@`-prefixed line are errors. Schema files themselves never take directives;
+directives are document-only.
+
+| Directive | Meaning |
+| --- | --- |
+| `@schema "relative/path"` | Validate against the schema at the given path, resolved relative to the document file's directory (the current working directory for string/stdin loads). |
+| `@no-schema` | Explicit opt-out: parse only, with no validation. |
+| `@contained` | The file carries its own rules in a top-level `schema { fields { ... } }` table written in the normal 1.0 declaration syntax (`name: type`, `name: type?`); the block must be present or loading fails. Embedded defaults are applied like a separate schema file. |
+
+```orchard
+@schema "cherry.schema.orchard"
+
+name = "cherry";
+```
+
+When a document has no directive, the loader falls back to a sibling
+`<stem>.schema.orchard` next to the document file when one exists. Otherwise
+loading fails with a diagnostic: documents are never silently left
+unvalidated. (The sibling default is unavailable for string/stdin loads, which
+resolve `@schema` paths against the current working directory instead.)
+
+`load_verified(map, doc, schema)` remains for explicit flows where the caller
+supplies both paths. The auto-resolving loader `load_auto` follows the
+directive/sibling convention described here.
+
+The example CLI takes a single document path and resolves the schema from the
+directive or sibling convention:
+
+```sh
+./build/examples/example examples/cherry.orchard
+```
+
+Use `--check` to validate without printing the model.
+
 ### Generate structs from a schema
 
 The `orchard-dot-gen` tool generates C++ structs and matching `from_value<T>`
 overloads:
 
 ```sh
-./build/tools/gen/orchard-dot-gen example/cherry.schema.orchard \
+./build/tools/gen/orchard-dot-gen examples/cherry.schema.orchard \
   --name cherry \
   --namespace cherry_model \
   -o cherry_model.hpp
@@ -292,7 +338,7 @@ Nested tables and lists of tables become nested generated structs. The generated
 
 source_map map;
 auto model = load_model<cherry_model::cherry>(
-    map, "example/cherry.orchard", "example/cherry.schema.orchard");
+    map, "examples/cherry.orchard", "examples/cherry.schema.orchard");
 if (!model) {
   std::cerr << render_all(model.error(), map);
   return 1;
@@ -307,29 +353,19 @@ Requires CMake 3.23+ and a C++23 compiler. From the root directory:
 cmake -B build
 cmake --build build
 ctest --test-dir build --output-on-failure
-./build/example/example example/cherry.schema.orchard example/cherry.orchard
+./build/examples/example examples/cherry.orchard
 ```
 
-The example CLI takes the schema first and the document second. On success it
+The example CLI takes a single document path; the schema comes from the
+document's directive or the sibling `<stem>.schema.orchard` convention (see
+above). On success it
 prints the verified model; on failure it prints all parse, schema, and validation
 diagnostics with source snippets and exits nonzero. Use `--check` to validate
 without printing the model:
 
 ```sh
-./build/example/example --check example/cherry.schema.orchard example/cherry.orchard
+./build/examples/example --check examples/cherry.orchard
 ```
-
-## Documentation site
-
-The Docusaurus documentation lives in `docs/`:
-
-```sh
-cd docs
-npm install
-npm run start
-```
-
-Build the static site with `npm run build`.
 
 To use it from another CMake project:
 

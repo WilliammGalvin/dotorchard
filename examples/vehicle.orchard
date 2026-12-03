@@ -1,0 +1,8 @@
+@schema "schemas/vehicle.schema.orchard"
+# vehicle registration: the schema lives outside the sibling convention,
+# so this file points at it explicitly (path is relative to this file).
+
+make = "orchard";
+model = "caravan";
+year = 2026;
+electric = true;

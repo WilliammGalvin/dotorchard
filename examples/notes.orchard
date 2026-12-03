@@ -1,0 +1,7 @@
+@no-schema
+# scratch notes: explicitly unchecked. No sibling notes.schema.orchard
+# is needed, and one would be ignored if present.
+
+idea = "self-watering plant pot";
+priority = 1;
+tags = ["garden", "weekend", 42];

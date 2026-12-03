@@ -34,7 +34,7 @@ endif()
 add_subdirectory(src)
 
 if(ORCHARD_DOT_BUILD_EXAMPLES)
-  add_subdirectory(example)
+  add_subdirectory(examples)
 endif()
 
 if(ORCHARD_DOT_BUILD_TOOLS)

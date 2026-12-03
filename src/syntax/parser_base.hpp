@@ -95,6 +95,53 @@ protected:
     return "'" + std::string(tok.content) + "'";
   }
 
+  static constexpr bool _is_directive(token_type type) noexcept {
+    return type == token_type::directive_schema ||
+           type == token_type::directive_no_schema ||
+           type == token_type::directive_contained;
+  }
+
+  std::unexpected<diagnostic> _fail_misplaced_directive() const {
+    return std::unexpected(make_error(
+        diag_code::unexpected_token, _curr().span,
+        "schema directive '" + std::string(_curr().content) +
+            "' must appear at the top of the file before any content"));
+  }
+
+  // Decodes the body of a string literal (without the surrounding quotes),
+  // applying the same escape sequences as _parse_string.
+  static std::string _decode_string_body(std::string_view body) {
+    std::string out;
+    out.reserve(body.size());
+    for (std::size_t i = 0; i < body.size(); ++i) {
+      if (body[i] != '\\') {
+        out += body[i];
+        continue;
+      }
+
+      switch (body[++i]) {
+      case 'n':
+        out += '\n';
+        break;
+      case 't':
+        out += '\t';
+        break;
+      case 'r':
+        out += '\r';
+        break;
+      case '0':
+        out += '\0';
+        break;
+
+      default:
+        out += body[i];
+        break;
+      }
+    }
+
+    return out;
+  }
+
   std::unexpected<diagnostic> _fail_here(diag_code code,
                                         const std::string &expected) const {
     return std::unexpected(
@@ -155,6 +202,9 @@ protected:
   }
 
   status _parse_document_item(table &out) {
+    if (_is_directive(_curr().type))
+      return _fail_misplaced_directive();
+
     if (!_at(token_type::identifier))
       return _fail_here(diag_code::unexpected_token, "a key");
 
@@ -191,6 +241,9 @@ protected:
   }
 
   vresult _parse_value() {
+    if (_is_directive(_curr().type))
+      return _fail_misplaced_directive();
+
     switch (_curr().type) {
     case token_type::string_literal:
       return _parse_string();
@@ -271,36 +324,7 @@ protected:
   vresult _parse_string() {
     const token tok = _take();
     const auto body = tok.content.substr(1, tok.content.size() - 2);
-
-    std::string out;
-    out.reserve(body.size());
-    for (std::size_t i = 0; i < body.size(); ++i) {
-      if (body[i] != '\\') {
-        out += body[i];
-        continue;
-      }
-
-      switch (body[++i]) {
-      case 'n':
-        out += '\n';
-        break;
-      case 't':
-        out += '\t';
-        break;
-      case 'r':
-        out += '\r';
-        break;
-      case '0':
-        out += '\0';
-        break;
-
-      default:
-        out += body[i];
-        break;
-      }
-    }
-
-    return value(std::move(out)).with_span(tok.span);
+    return value(_decode_string_body(body)).with_span(tok.span);
   }
 
   vresult _parse_integer() {
