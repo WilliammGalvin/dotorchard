@@ -349,3 +349,7 @@ To use it from another CMake project:
 add_subdirectory(dotorchard)
 target_link_libraries(my_target PRIVATE orchard::dot)
 ```
+
+## License
+
+Distributed under the MIT License. See [LICENSE](LICENSE) for details.
