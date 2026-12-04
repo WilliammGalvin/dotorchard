@@ -45,6 +45,5 @@ if(TARGET orchard_dot_gen)
 
   add_test(NAME orchard_codegen_compile_test
     COMMAND orchard_codegen_consumer
-            ${PROJECT_SOURCE_DIR}/examples/cherry.schema.orchard
             ${PROJECT_SOURCE_DIR}/examples/cherry.orchard)
 endif()

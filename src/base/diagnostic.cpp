@@ -60,6 +60,8 @@ std::string_view code_name(diag_code code) noexcept {
 
   case diag_code::missing_schema:
     return "missing_schema";
+  case diag_code::redundant_directive:
+    return "redundant_directive";
   }
 
   return "unknown";
@@ -120,6 +122,8 @@ std::string_view default_message(diag_code code) noexcept {
 
   case diag_code::missing_schema:
     return "no schema found for document";
+  case diag_code::redundant_directive:
+    return "redundant schema directive";
   }
 
   return "error";
@@ -131,6 +135,11 @@ diagnostic make_error(diag_code code, source_span span) {
 
 diagnostic make_error(diag_code code, source_span span, std::string message) {
   return diagnostic{severity::error, code, span, std::move(message), {}};
+}
+
+diagnostic make_warning(diag_code code, source_span span,
+                        std::string message) {
+  return diagnostic{severity::warning, code, span, std::move(message), {}};
 }
 
 diagnostic make_io_error(const file_path &path, io_error error) {

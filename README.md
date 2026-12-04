@@ -24,7 +24,9 @@ Validation is the default path, not an afterthought: the verified pipeline
 loads the schema, parses the document, applies defaults, and rejects the
 document when anything is missing, undeclared, mistyped, or out of range.
 
-Everything is hand-rolled, with no third-party dependencies. There are
+The `orchard_dot` and `orchard_codegen` libraries are hand-rolled, with no
+third-party dependencies, as are the `example` and `orchard-dot-gen` CLIs.
+There are
 a few central pieces of this project:
 
 **Lexer**
@@ -96,7 +98,7 @@ with no `=` and no trailing `;`;
 
 ## Library Usage
 
-### Parse a file
+### Load a document
 
 ```cpp
 #include <orchard/dot.hpp>
@@ -104,16 +106,27 @@ with no `=` and no trailing `;`;
 using namespace orchard::dot;
 
 source_map map;
-auto doc = load_path(map, "cherry.orchard");
+auto doc = load(map, "cherry.orchard");
 if (!doc) {
-  std::cerr << render(doc.error(), map);
+  std::cerr << render_all(doc.error(), map);
   return 1;
 }
 
-const table& root = *doc->as_table();
+const table& root = *doc->root.as_table();
 if (const auto* name = root.get("name"))
   std::cout << *name->as_string() << '\n';
+
+// Non-fatal warnings (e.g. a redundant directive) ride along on success:
+if (!doc->warnings.empty())
+  std::cerr << render_all(doc->warnings, map);
 ```
+
+`load()` is the only document pipeline. The schema comes from the
+document's directive or its sibling `<stem>.schema.orchard` (see
+Schema resolution below): defaults are applied and the document is
+validated, or loading fails. There is no separate explicit-schema call.
+A string overload `load(map, name, text)` works the same for in-memory
+text.
 
 ### Load into your own structs
 
@@ -137,11 +150,18 @@ convert_result<target_cfg> from_value(tag<target_cfg>, const value &v) {
   return reader.finish(std::move(cfg));
 }
 
-auto cfg = load_as<target_cfg>(map, "target.orchard");
+auto cfg = load_model<target_cfg>(map, "target.orchard");
 ```
 
-`load_as<T>` converts without a schema. Use `load_model<T>` in the schema
-section below when the document should be verified first.
+`load_model<T>` validates first (via the document's directive/sibling),
+then converts with your `from_value<T>` overload. `load_model_all<T>`
+does the same but aggregates every conversion error. String overloads
+`load_model<T>(map, name, text)` and `load_model_all<T>(map, name, text)`
+take in-memory text instead of a file. All three return `loaded_document`
+/ `loaded_model<T>` structs carrying the result plus a `warnings` vector;
+warnings (such as `redundant_directive`, emitted when `@schema` names the
+sibling the loader would find anyway) never fail the load — check
+`has_errors()` to distinguish them from errors.
 
 ### Write a document
 
@@ -210,8 +230,8 @@ fields {
 }
 ```
 
-The one-way file-to-model pipeline loads both files, applies defaults, validates,
-and returns the verified document:
+The one-way file-to-model pipeline resolves the schema from the document,
+applies defaults, validates, and returns the verified document:
 
 ```cpp
 #include <orchard/dot.hpp>
@@ -219,7 +239,7 @@ and returns the verified document:
 using namespace orchard::dot;
 
 source_map map;
-auto doc = load_verified(map, "cherry.orchard", "cherry.schema.orchard");
+auto doc = load(map, "cherry.orchard");
 if (!doc) {
   std::cerr << render_all(doc.error(), map);
   return 1;
@@ -230,8 +250,7 @@ Use `load_model<T>` to validate and convert in one step using your existing
 `from_value<T>` overload:
 
 ```cpp
-auto cfg = load_model<target_cfg>(map, "target.orchard",
-                                  "target.schema.orchard");
+auto cfg = load_model<target_cfg>(map, "target.orchard");
 if (!cfg) {
   std::cerr << render_all(cfg.error(), map);
   return 1;
@@ -251,11 +270,10 @@ Use `load_model_all<T>` when the whole pipeline should report all conversion
 errors:
 
 ```cpp
-auto cfg = load_model_all<target_cfg>(map, "target.orchard",
-                                      "target.schema.orchard");
+auto cfg = load_model_all<target_cfg>(map, "target.orchard");
 ```
 
-The lower-level steps are also public:
+The lower-level steps are also public (manual schema + document handling):
 
 ```cpp
 auto schema = load_schema(map, "cherry.schema.orchard");
@@ -304,8 +322,7 @@ loading fails with a diagnostic: documents are never silently left
 unvalidated. (The sibling default is unavailable for string/stdin loads, which
 resolve `@schema` paths against the current working directory instead.)
 
-`load_verified(map, doc, schema)` remains for explicit flows where the caller
-supplies both paths. The auto-resolving loader `load_auto` follows the
+`load(map, doc)` is the single verified entry point and follows the
 directive/sibling convention described here.
 
 The example CLI takes a single document path and resolves the schema from the
@@ -329,16 +346,21 @@ overloads:
   -o cherry_model.hpp
 ```
 
+`orchard-dot-gen` takes the schema path positionally. `--name` sets the
+root struct name (default: the schema file stem), `--namespace` sets the
+generated namespace (default: none), and `-o`/`--output` selects the output
+file (default: stdout). `-h`/`--help` prints usage.
+
 Required fields become direct members; optional fields become `std::optional<T>`.
 Nested tables and lists of tables become nested generated structs. The generated
-`from_value` overloads work directly with `load_verified` and `load_model<T>`:
+`from_value` overloads work directly with `load` and `load_model<T>`:
 
 ```cpp
 #include "cherry_model.hpp"
 
 source_map map;
 auto model = load_model<cherry_model::cherry>(
-    map, "examples/cherry.orchard", "examples/cherry.schema.orchard");
+    map, "examples/cherry.orchard");
 if (!model) {
   std::cerr << render_all(model.error(), map);
   return 1;
@@ -356,12 +378,15 @@ ctest --test-dir build --output-on-failure
 ./build/examples/example examples/cherry.orchard
 ```
 
+The `example` and `orchard-dot-gen` CLIs are hand-rolled like the libraries
+and build everywhere with no third-party dependencies.
+
 The example CLI takes a single document path; the schema comes from the
 document's directive or the sibling `<stem>.schema.orchard` convention (see
 above). On success it
 prints the verified model; on failure it prints all parse, schema, and validation
 diagnostics with source snippets and exits nonzero. Use `--check` to validate
-without printing the model:
+without printing the model. Both CLIs accept `-h`/`--help`:
 
 ```sh
 ./build/examples/example --check examples/cherry.orchard

@@ -208,18 +208,20 @@ TEST(ConvertTest, FinishAllCollectsMissingAndUnknownKeys) {
   EXPECT_EQ(result.error()[2].code, diag_code::unknown_key);
 }
 
-TEST(ConvertTest, ParseAsConvertsText) {
+TEST(ConvertTest, FromValueConvertsParsedText) {
   source_map map;
-  auto cfg = parse_as<target_cfg>(map, "<test>", "cpu = \"x\";");
+  auto doc = parse_string(map, "<test>", "cpu = \"x\";");
+  ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
 
+  auto cfg = from_value<target_cfg>(*doc);
   ASSERT_TRUE(cfg.has_value()) << render(cfg.error(), map);
   EXPECT_EQ(cfg->cpu, "x");
   EXPECT_TRUE(cfg->flags.empty());
 }
 
-TEST(ConvertTest, LoadAsReadsFile) {
+TEST(ConvertTest, FromValueConvertsLoadedFile) {
   const auto path = std::filesystem::temp_directory_path() /
-                    "orchard_convert_load_as_test.orchard";
+                    "orchard_convert_from_value_test.orchard";
   {
     std::ofstream out(path, std::ios::binary);
     ASSERT_TRUE(out.is_open());
@@ -227,9 +229,11 @@ TEST(ConvertTest, LoadAsReadsFile) {
   }
 
   source_map map;
-  auto cfg = load_as<target_cfg>(map, path);
+  auto doc = load_path(map, path);
   std::filesystem::remove(path);
+  ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
 
+  auto cfg = from_value<target_cfg>(*doc);
   ASSERT_TRUE(cfg.has_value()) << render(cfg.error(), map);
   EXPECT_EQ(cfg->cpu, "znver4");
   EXPECT_EQ(cfg->flags, (std::vector<std::string>{"-O2"}));

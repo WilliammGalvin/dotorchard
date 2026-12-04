@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Single directive-based pipeline: `load(map, doc)` (file and string
+  overloads) replaces both `load_verified(map, doc, schema)` and
+  `load_auto(map, doc)`. The schema always comes from the document's
+  `@schema` / `@no-schema` / `@contained` directive or the sibling
+  `<stem>.schema.orchard` fallback. `load_model<T>` and
+  `load_model_all<T>` likewise take only the document (file and string
+  overloads) and no longer accept an explicit schema path.
+- Removed unvalidated typed helpers `parse_as<T>` and `load_as<T>`;
+  use `from_value<T>` on a `load()` result (or `load_model<T>`) so every
+  document goes through validation. Raw `load_path` / `parse_string` /
+  `parse_source` remain as low-level primitives for schemas, tests, and
+  roundtrips.
+- `load()` now returns `loaded_document{root, warnings}` and
+  `load_model<T>` / `load_model_all<T>` return `loaded_model<T>{model,
+  warnings}` so warnings have a channel on success. New `make_warning()`
+  helper and `redundant_directive` warning (severity `warning`, load still
+  succeeds) when `@schema` names the sibling schema the loader would find
+  without a directive. The example CLI prints warnings to stderr.
+- `codegen_consumer` test helper takes a single document path.
+- Removed the petal CLI dependency: `example` and `orchard-dot-gen` are
+  hand-rolled again with no third-party dependencies and build everywhere.
+  `example` also accepts `-h`/`--help`. The in-repo `docs/` site sources
+  moved to a separate repo (CI docs job removed).
+
 ## 1.0.0 - 2026-12-01
 
 ### Added

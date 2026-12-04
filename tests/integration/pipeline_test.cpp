@@ -60,7 +60,7 @@ protected:
 };
 
 TEST_F(PipelineTest, AppliesDefaultsAndValidates) {
-  write("schema.orchard", R"(
+  write("doc.schema.orchard", R"(
 fields {
   name: string;
 
@@ -72,17 +72,17 @@ fields {
   write("doc.orchard", "name = \"x\";");
 
   source_map map;
-  auto doc = load_verified(map, dir / "doc.orchard", dir / "schema.orchard");
+  auto doc = load(map, dir / "doc.orchard");
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
 
-  const auto *level = doc->as_table()->get("level");
+  const auto *level = doc->root.as_table()->get("level");
   ASSERT_NE(level, nullptr);
   ASSERT_NE(level->as_int(), nullptr);
   EXPECT_EQ(*level->as_int(), 2);
 }
 
 TEST_F(PipelineTest, ReturnsValidationDiagnostics) {
-  write("schema.orchard", R"(
+  write("doc.schema.orchard", R"(
 fields {
   name: string;
 }
@@ -90,7 +90,7 @@ fields {
   write("doc.orchard", "name = 1;\nextra = 2;");
 
   source_map map;
-  auto doc = load_verified(map, dir / "doc.orchard", dir / "schema.orchard");
+  auto doc = load(map, dir / "doc.orchard");
   ASSERT_FALSE(doc.has_value());
   ASSERT_EQ(doc.error().size(), 2u);
   EXPECT_EQ(doc.error()[0].code, diag_code::type_mismatch);
@@ -103,18 +103,18 @@ fields {
 }
 
 TEST_F(PipelineTest, ReturnsSchemaDiagnostics) {
-  write("schema.orchard", "fields { name: wat; }");
+  write("doc.schema.orchard", "fields { name: wat; }");
   write("doc.orchard", "name = \"x\";");
 
   source_map map;
-  auto doc = load_verified(map, dir / "doc.orchard", dir / "schema.orchard");
+  auto doc = load(map, dir / "doc.orchard");
   ASSERT_FALSE(doc.has_value());
   ASSERT_FALSE(doc.error().empty());
   EXPECT_EQ(doc.error().front().code, diag_code::invalid_schema);
 }
 
 TEST_F(PipelineTest, LoadModelConvertsAfterValidation) {
-  write("schema.orchard", R"(
+  write("doc.schema.orchard", R"(
 fields {
   name: string;
 
@@ -124,15 +124,14 @@ fields {
   write("doc.orchard", "name = \"cherry\";\nversion = 3;");
 
   source_map map;
-  auto result =
-      load_model<model>(map, dir / "doc.orchard", dir / "schema.orchard");
+  auto result = load_model<model>(map, dir / "doc.orchard");
   ASSERT_TRUE(result.has_value()) << render_all(result.error(), map);
-  EXPECT_EQ(result->name, "cherry");
-  EXPECT_EQ(result->version, 3);
+  EXPECT_EQ(result->model.name, "cherry");
+  EXPECT_EQ(result->model.version, 3);
 }
 
 TEST_F(PipelineTest, LoadModelAllReturnsAggregatedConversionErrors) {
-  write("schema.orchard", R"(
+  write("doc.schema.orchard", R"(
 fields {
   name: string?;
 
@@ -143,7 +142,45 @@ fields {
 
   source_map map;
   auto result = load_model_all<orchard::dot::test::all_model>(
-      map, dir / "doc.orchard", dir / "schema.orchard");
+      map, dir / "doc.orchard");
+  ASSERT_FALSE(result.has_value());
+  ASSERT_EQ(result.error().size(), 2u);
+  EXPECT_EQ(result.error()[0].code, diag_code::missing_key);
+  EXPECT_EQ(result.error()[1].code, diag_code::missing_key);
+}
+
+TEST_F(PipelineTest, LoadModelPropagatesRedundantDirectiveWarning) {
+  write("doc.schema.orchard", R"(
+fields {
+  name: string;
+
+  version: int;
+}
+)");
+  write("doc.orchard",
+        "@schema \"doc.schema.orchard\"\nname = \"cherry\";\nversion = 3;");
+
+  source_map map;
+  auto result = load_model<model>(map, dir / "doc.orchard");
+  ASSERT_TRUE(result.has_value()) << render_all(result.error(), map);
+  EXPECT_EQ(result->model.name, "cherry");
+  ASSERT_EQ(result->warnings.size(), 1u);
+  EXPECT_EQ(result->warnings[0].code, diag_code::redundant_directive);
+}
+
+TEST_F(PipelineTest, LoadModelStringOverloadUsesDirective) {
+  source_map map;
+  auto result = load_model<model>(map, "<inline>",
+                                  "@no-schema\nname = \"cherry\";\nversion = 3;");
+  ASSERT_TRUE(result.has_value()) << render_all(result.error(), map);
+  EXPECT_EQ(result->model.name, "cherry");
+  EXPECT_EQ(result->model.version, 3);
+}
+
+TEST_F(PipelineTest, LoadModelAllStringOverloadAggregatesErrors) {
+  source_map map;
+  auto result = load_model_all<orchard::dot::test::all_model>(
+      map, "<inline>", "@no-schema\n");
   ASSERT_FALSE(result.has_value());
   ASSERT_EQ(result.error().size(), 2u);
   EXPECT_EQ(result.error()[0].code, diag_code::missing_key);

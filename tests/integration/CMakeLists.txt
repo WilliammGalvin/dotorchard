@@ -1,5 +1,5 @@
 orchard_add_tests(orchard_integration_tests
-  SOURCES pipeline_test.cpp load_test.cpp roundtrip_test.cpp auto_load_test.cpp)
+  SOURCES pipeline_test.cpp load_test.cpp roundtrip_test.cpp directive_load_test.cpp)
 
 if(TARGET orchard_dot_example)
   add_test(NAME orchard_dot_cli_success

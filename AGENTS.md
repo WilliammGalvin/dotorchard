@@ -2,12 +2,12 @@
 
 ## Project
 
-C++23 library (`orchard::dot`, CMake target `orchard_dot` / alias `orchard::dot`) for parsing, writing, and validating the `.orchard` config format. No third-party runtime dependencies; GTest is only for tests. The project is at 1.0; see `COMPATIBILITY.md` before changing public API, format, schema semantics, or generated-code shape.
+C++23 library (`orchard::dot`, CMake target `orchard_dot` / alias `orchard::dot`) for parsing, writing, and validating the `.orchard` config format. The `orchard_dot` and `orchard_codegen` libraries have no third-party dependencies; GTest is only for tests. The `example` and `orchard-dot-gen` CLIs are hand-rolled too and build everywhere. The project is at 1.0; see `COMPATIBILITY.md` before changing public API, format, schema semantics, or generated-code shape.
 
 - `include/orchard/dot/{base,model,syntax,schema}/` — public headers; `src/` mirrors that layout.
 - `base`: source spans, source files/maps, diagnostics, file I/O.
 - `model`: `value`/`table` (insertion-ordered), conversions, `table_reader`, `table_builder`, and typed loading in `convert.hpp` / `load.hpp`.
-- `schema`: schema model, defaults, validation, and the `load_verified` / `load_model<T>` pipeline.
+- `schema`: schema model, defaults, validation, and the directive-based `load` / `load_model<T>` pipeline.
 - `syntax`: lexer, parser, writer.
 - `tools/gen`: `orchard-dot-gen`, which generates C++ structs and `from_value<T>` overloads from a schema. The reusable generator lives in the internal `orchard_codegen` target.
 - `<orchard/dot.hpp>` pulls in the model/load/schema/writer APIs but not the lexer or parser headers. Include those explicitly when needed.
@@ -32,9 +32,9 @@ cmake --build build
 
 - Tests are wired for `base`, `model`, `schema`, `syntax`, `integration`, and `codegen`. Fixtures live under `tests/{valid,invalid,schema}` and are accessed via `fixture_path()`.
 - Schema support is implemented for `string`, `int`, `float`, `number`, `bool`, `list`, `table`, and `any`, including `required`, `default`, `min`/`max`, string length limits, list size/uniqueness constraints, `of`, `one_of`, nested `fields`, lists of tables, and `allow_unknown`.
-- `load_verified` returns the validated document with defaults applied. `load_model<T>` additionally calls `from_value<T>`; `load_model_all<T>` uses `from_value_all<T>` to preserve aggregated conversion errors. Schema and validation failures are returned as `diagnostics`; parser failures are a single `diagnostic` wrapped into that vector.
+- `load` returns `loaded_document{root, warnings}` with defaults applied, resolving the schema from the directive/sibling. `load_model<T>` / `load_model_all<T>` return `loaded_model<T>{model, warnings}` via `from_value<T>` / `from_value_all<T>`. The first warning is `redundant_directive` (severity `warning`, load still succeeds) when `@schema` names the sibling file. `has_errors()` ignores warnings; parser failures are a single `diagnostic` wrapped into the vector. File and string overloads exist for all three. Raw `load_path` / `parse_string` / `parse_source` parse without validation (for schemas, tests, roundtrips).
 - `orchard-dot-gen` emits one header with generated structs and ADL-discoverable `from_value` / `from_value_all` overloads. Non-required fields become `std::optional`, nested tables/lists of tables become nested structs, and table-level `allow_unknown` is preserved.
-- The CLI is `example [--check] <document.orchard>` and prints `render_all` diagnostics on failure. `orchard-dot-gen` is `orchard-dot-gen <schema.orchard> [--name ROOT] [--namespace NS] [-o/--output FILE]` (stdout by default).
+- The CLIs are hand-rolled (no third-party dependencies) with `-h`/`--help`. The CLI is `example [--check] <document.orchard>` (schema comes from the document directive/sibling) and prints `render_all` diagnostics on failure. `orchard-dot-gen` is `orchard-dot-gen <schema.orchard> [--name ROOT] [--namespace NS] [-o/--output FILE]` (stdout by default).
 - CI lives at `.github/workflows/ci.yml` and runs build, tests, install, installed-package consumer build, and ASan/UBSan. `.clang-format` exists; there is no enforced linter config.
 
 ## Implementation conventions

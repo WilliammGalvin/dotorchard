@@ -21,6 +21,12 @@ int main(int argc, char **argv) {
       continue;
     }
 
+    if (std::string_view(argv[i]) == "-h" ||
+        std::string_view(argv[i]) == "--help") {
+      std::cout << "usage: example [--check] <document.orchard>\n";
+      return 0;
+    }
+
     if (!document_path)
       document_path = argv[i];
     else
@@ -31,16 +37,19 @@ int main(int argc, char **argv) {
     return usage();
 
   orchard::dot::source_map map;
-  auto doc = orchard::dot::load_auto(map, document_path);
+  auto doc = orchard::dot::load(map, document_path);
   if (!doc) {
     std::cerr << orchard::dot::render_all(doc.error(), map);
     return 1;
   }
 
+  if (!doc->warnings.empty())
+    std::cerr << orchard::dot::render_all(doc->warnings, map);
+
   if (check_only)
     return 0;
 
-  auto text = orchard::dot::write(*doc);
+  auto text = orchard::dot::write(doc->root);
   if (!text) {
     std::cerr << orchard::dot::render(text.error(), map);
     return 1;

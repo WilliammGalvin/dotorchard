@@ -1,5 +1,4 @@
 #include <orchard/dot/pipeline.hpp>
-#include <orchard/dot/load.hpp>
 #include <orchard/dot/schema/schema.hpp>
 #include <orchard/dot/schema/validator.hpp>
 #include <orchard/dot/syntax/directive.hpp>
@@ -14,26 +13,6 @@
 #include "schema/schema_syntax.hpp"
 
 namespace orchard::dot {
-
-std::expected<value, diagnostics>
-load_verified(source_map &map, const file_path &document,
-              const file_path &schema_path) {
-  auto loaded_schema = load_schema(map, schema_path);
-  if (!loaded_schema)
-    return std::unexpected(std::move(loaded_schema.error()));
-
-  auto doc = load_path(map, document);
-  if (!doc)
-    return std::unexpected(diagnostics{std::move(doc.error())});
-
-  apply_defaults(*doc, *loaded_schema);
-
-  auto errors = validate(*doc, *loaded_schema);
-  if (has_errors(errors))
-    return std::unexpected(std::move(errors));
-
-  return std::move(*doc);
-}
 
 namespace {
 
@@ -254,12 +233,12 @@ token_list strip_block(const token_list &tokens, const schema_block &block) {
   return out;
 }
 
-// Shared core for both load_auto overloads. `base` is the directory `@schema`
+// Shared core for both load overloads. `base` is the directory `@schema`
 // paths resolve against (empty for string loads: the working directory).
 // `sibling` is the fallback schema path when there is no directive, or
 // nullopt when the sibling default is unavailable (string loads).
-std::expected<value, diagnostics>
-resolve_auto(source_map &map, token_list tokens, const file_path &base,
+std::expected<loaded_document, diagnostics>
+resolve(source_map &map, token_list tokens, const file_path &base,
              std::optional<file_path> sibling, const std::string &display) {
   const bool contained = !tokens.empty() &&
                          tokens[0].type == token_type::directive_contained;
@@ -273,7 +252,11 @@ resolve_auto(source_map &map, token_list tokens, const file_path &base,
       if (!rest)
         return std::unexpected(single(std::move(rest.error())));
 
-      return apply_and_validate(std::move(rest->root), *embedded);
+      auto validated = apply_and_validate(std::move(rest->root), *embedded);
+      if (!validated)
+        return std::unexpected(std::move(validated.error()));
+
+      return loaded_document{std::move(*validated), {}};
     }
     // No extractable block: parse the whole stream so a malformed document
     // reports its real syntax error below.
@@ -293,20 +276,35 @@ resolve_auto(source_map &map, token_list tokens, const file_path &base,
 
   switch (doc->directive.kind) {
   case schema_directive_kind::no_schema:
-    return std::move(doc->root);
+    return loaded_document{std::move(doc->root), {}};
 
   case schema_directive_kind::schema_path: {
-    auto loaded =
-        load_schema(map, resolve_schema_path(base, doc->directive.path));
+    const schema_directive directive = doc->directive;
+    const file_path schema_path =
+        resolve_schema_path(base, directive.path);
+    auto loaded = load_schema(map, schema_path);
     if (!loaded)
       return std::unexpected(std::move(loaded.error()));
 
-    return apply_and_validate(std::move(doc->root), *loaded);
+    auto validated = apply_and_validate(std::move(doc->root), *loaded);
+    if (!validated)
+      return std::unexpected(std::move(validated.error()));
+
+    diagnostics warnings;
+    if (sibling &&
+        schema_path.lexically_normal() == sibling->lexically_normal())
+      warnings.push_back(make_warning(
+          diag_code::redundant_directive, directive.span,
+          "@schema points at '" + schema_path.string() +
+              "', which is the sibling schema the loader would find without "
+              "a directive; remove the directive"));
+
+    return loaded_document{std::move(*validated), std::move(warnings)};
   }
 
   case schema_directive_kind::contained:
     // Handled above; unreachable.
-    return std::move(doc->root);
+    return loaded_document{std::move(doc->root), {}};
 
   case schema_directive_kind::none:
     break;
@@ -331,12 +329,16 @@ resolve_auto(source_map &map, token_list tokens, const file_path &base,
   if (!loaded)
     return std::unexpected(std::move(loaded.error()));
 
-  return apply_and_validate(std::move(doc->root), *loaded);
+  auto validated = apply_and_validate(std::move(doc->root), *loaded);
+  if (!validated)
+    return std::unexpected(std::move(validated.error()));
+
+  return loaded_document{std::move(*validated), {}};
 }
 
 } // namespace
 
-std::expected<value, diagnostics> load_auto(source_map &map,
+std::expected<loaded_document, diagnostics> load(source_map &map,
                                             const file_path &document) {
   if (document.extension() != ".orchard")
     return std::unexpected(
@@ -351,11 +353,11 @@ std::expected<value, diagnostics> load_auto(source_map &map,
   if (!tokens)
     return std::unexpected(single(std::move(tokens.error())));
 
-  return resolve_auto(map, std::move(*tokens), document.parent_path(),
-                      sibling_schema_path(document), document.string());
+  return resolve(map, std::move(*tokens), document.parent_path(),
+                     sibling_schema_path(document), document.string());
 }
 
-std::expected<value, diagnostics> load_auto(source_map &map, std::string name,
+std::expected<loaded_document, diagnostics> load(source_map &map, std::string name,
                                             std::string text) {
   const std::string display = name;
   auto id = map.add(std::move(name), std::move(text));
@@ -367,8 +369,8 @@ std::expected<value, diagnostics> load_auto(source_map &map, std::string name,
   if (!tokens)
     return std::unexpected(single(std::move(tokens.error())));
 
-  return resolve_auto(map, std::move(*tokens), file_path{}, std::nullopt,
-                      display);
+  return resolve(map, std::move(*tokens), file_path{}, std::nullopt,
+                     display);
 }
 
 } // namespace orchard::dot
