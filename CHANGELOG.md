@@ -30,6 +30,10 @@
   `contents.root()`. The pointer-based `sorted_fields()` helpers stay for
   existing callers.
 - `codegen_consumer` test helper takes a single document path.
+- New `orchard_dot_generate_header()` CMake helper: declare a schema and
+  the header is generated at build time (installed packages get it via
+  `find_package(orchard-dot)`; the `orchard-dot-gen` executable is now
+  exported).
 - Removed the petal CLI dependency: `example` and `orchard-dot-gen` are
   hand-rolled again with no third-party dependencies and build everywhere.
   `example` also accepts `-h`/`--help`. The in-repo `docs/` site sources

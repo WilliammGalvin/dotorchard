@@ -10,22 +10,12 @@ if(TARGET orchard_dot_gen)
   set_tests_properties(orchard_dot_gen_smoke PROPERTIES
     PASS_REGULAR_EXPRESSION "struct project")
 
-  set(generated_cherry_header
-    ${CMAKE_CURRENT_BINARY_DIR}/cherry_model.hpp)
-
-  add_custom_command(
-    OUTPUT ${generated_cherry_header}
-    COMMAND $<TARGET_FILE:orchard_dot_gen>
-            ${PROJECT_SOURCE_DIR}/examples/cherry.schema.orchard
-            --name cherry
-            --namespace generated
-            --output ${generated_cherry_header}
-    DEPENDS orchard_dot_gen
-            ${PROJECT_SOURCE_DIR}/examples/cherry.schema.orchard
-    VERBATIM)
-
-  add_custom_target(orchard_generated_cherry
-    DEPENDS ${generated_cherry_header})
+  orchard_dot_generate_header(generated_cherry_header
+    SCHEMA ${PROJECT_SOURCE_DIR}/examples/cherry.schema.orchard
+    NAME cherry
+    NAMESPACE generated
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/cherry_model.hpp
+    TARGET orchard_generated_cherry)
 
   add_executable(orchard_codegen_consumer consumer.cpp)
   add_dependencies(orchard_codegen_consumer orchard_generated_cherry)

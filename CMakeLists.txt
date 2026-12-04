@@ -12,6 +12,9 @@ option(ORCHARD_DOT_BUILD_TOOLS "Build orchard-dot tools" ${PROJECT_IS_TOP_LEVEL}
 
 include(GNUInstallDirs)
 
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(OrchardDotCodegen)
+
 add_library(orchard_dot)
 add_library(orchard::dot ALIAS orchard_dot)
 

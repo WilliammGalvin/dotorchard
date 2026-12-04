@@ -1,5 +1,6 @@
 @PACKAGE_INIT@
 
 include("${CMAKE_CURRENT_LIST_DIR}/orchard-dot-targets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/OrchardDotCodegen.cmake")
 
 check_required_components(orchard-dot)

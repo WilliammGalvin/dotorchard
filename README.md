@@ -340,17 +340,25 @@ Use `--check` to validate without printing the model.
 
 ### Generate structs from a schema
 
-The `orchard-dot-gen` tool generates C++ structs and matching `from_value<T>`
-overloads:
+Headers are generated at build time — just declare the schema and build.
+The `orchard_dot_generate_header` CMake helper runs `orchard-dot-gen`
+for you (needs `ORCHARD_DOT_BUILD_TOOLS=ON`, the default):
 
-```sh
-./build/tools/gen/orchard-dot-gen examples/cherry.schema.orchard \
-  --name cherry \
-  --namespace cherry_model \
-  -o cherry_model.hpp
+```cmake
+orchard_dot_generate_header(APP_HEADER SCHEMA app.schema.orchard
+  NAMESPACE app_model)
+add_executable(app main.cpp ${APP_HEADER})
+target_include_directories(app PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(app PRIVATE orchard::dot)
 ```
 
-`orchard-dot-gen` takes the schema path positionally. `--name` sets the
+`SCHEMA` is required; `NAME` defaults to the schema file stem minus a
+trailing `.schema`, `OUTPUT` to `<binary-dir>/<NAME>.hpp`, and the call
+also creates a `<TARGET>` guarding generation. Installed packages get
+the same function via `find_package(orchard-dot)` (it drives the
+installed `orchard-dot-gen`).
+
+Invoked directly, the tool takes the schema path positionally. `--name` sets the
 root struct name (default: the schema file stem), `--namespace` sets the
 generated namespace (default: none), and `-o`/`--output` selects the output
 file (default: stdout). `-h`/`--help` prints usage.

@@ -28,4 +28,5 @@ write_basic_package_version_file(
 install(FILES
   ${CMAKE_CURRENT_BINARY_DIR}/orchard-dot-config.cmake
   ${CMAKE_CURRENT_BINARY_DIR}/orchard-dot-config-version.cmake
+  ${CMAKE_CURRENT_LIST_DIR}/OrchardDotCodegen.cmake
   DESTINATION ${ORCHARD_DOT_CMAKE_DIR})

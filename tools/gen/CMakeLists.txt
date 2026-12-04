@@ -27,5 +27,6 @@ endif()
 
 if(ORCHARD_DOT_INSTALL)
   install(TARGETS orchard_dot_gen
+    EXPORT orchard-dot-targets
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
