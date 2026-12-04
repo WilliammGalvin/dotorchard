@@ -256,7 +256,7 @@ resolve(source_map &map, token_list tokens, const file_path &base,
       if (!validated)
         return std::unexpected(std::move(validated.error()));
 
-      return loaded_document{std::move(*validated), {}};
+      return loaded_document{contents{std::move(*validated)}, {}};
     }
     // No extractable block: parse the whole stream so a malformed document
     // reports its real syntax error below.
@@ -276,7 +276,7 @@ resolve(source_map &map, token_list tokens, const file_path &base,
 
   switch (doc->directive.kind) {
   case schema_directive_kind::no_schema:
-    return loaded_document{std::move(doc->root), {}};
+    return loaded_document{contents{std::move(doc->root)}, {}};
 
   case schema_directive_kind::schema_path: {
     const schema_directive directive = doc->directive;
@@ -299,12 +299,13 @@ resolve(source_map &map, token_list tokens, const file_path &base,
               "', which is the sibling schema the loader would find without "
               "a directive; remove the directive"));
 
-    return loaded_document{std::move(*validated), std::move(warnings)};
+    return loaded_document{contents{std::move(*validated)},
+                            std::move(warnings)};
   }
 
   case schema_directive_kind::contained:
     // Handled above; unreachable.
-    return loaded_document{std::move(doc->root), {}};
+    return loaded_document{contents{std::move(doc->root)}, {}};
 
   case schema_directive_kind::none:
     break;
@@ -333,7 +334,7 @@ resolve(source_map &map, token_list tokens, const file_path &base,
   if (!validated)
     return std::unexpected(std::move(validated.error()));
 
-  return loaded_document{std::move(*validated), {}};
+  return loaded_document{contents{std::move(*validated)}, {}};
 }
 
 } // namespace

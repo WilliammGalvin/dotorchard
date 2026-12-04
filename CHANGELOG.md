@@ -16,12 +16,19 @@
   document goes through validation. Raw `load_path` / `parse_string` /
   `parse_source` remain as low-level primitives for schemas, tests, and
   roundtrips.
-- `load()` now returns `loaded_document{root, warnings}` and
+- `load()` now returns `loaded_document{contents, warnings}` and
   `load_model<T>` / `load_model_all<T>` return `loaded_model<T>{model,
   warnings}` so warnings have a channel on success. New `make_warning()`
   helper and `redundant_directive` warning (severity `warning`, load still
   succeeds) when `@schema` names the sibling schema the loader would find
   without a directive. The example CLI prints warnings to stderr.
+- New `contents` view (`model/contents.hpp`): `loaded_document` holds
+  `contents contents` instead of a plain `value`, with sorted-key access
+  via `get()` / `operator[]` / iteration and order-preserving `set()` /
+  `erase()`. `write(doc->contents)` and `from_value<T>(doc->contents)` keep
+  working through the implicit `const value &` conversion; the raw root is
+  `contents.root()`. The pointer-based `sorted_fields()` helpers stay for
+  existing callers.
 - `codegen_consumer` test helper takes a single document path.
 - Removed the petal CLI dependency: `example` and `orchard-dot-gen` are
   hand-rolled again with no third-party dependencies and build everywhere.

@@ -6,6 +6,7 @@
 #include <orchard/dot.hpp>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace orchard::dot::test {
 
@@ -75,7 +76,7 @@ fields {
   auto doc = load(map, dir / "doc.orchard");
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
 
-  const auto *level = doc->root.as_table()->get("level");
+  const auto *level = doc->contents.get("level");
   ASSERT_NE(level, nullptr);
   ASSERT_NE(level->as_int(), nullptr);
   EXPECT_EQ(*level->as_int(), 2);
@@ -185,6 +186,107 @@ TEST_F(PipelineTest, LoadModelAllStringOverloadAggregatesErrors) {
   ASSERT_EQ(result.error().size(), 2u);
   EXPECT_EQ(result.error()[0].code, diag_code::missing_key);
   EXPECT_EQ(result.error()[1].code, diag_code::missing_key);
+}
+
+TEST_F(PipelineTest, ContentsReadsInSortedOrder) {
+  write("doc.schema.orchard", R"(
+fields {
+  alpha: string?;
+
+  middle: string?;
+
+  zebra: string?;
+}
+)");
+  write("doc.orchard", "zebra = \"z\";\nmiddle = \"m\";\nalpha = \"a\";");
+
+  source_map map;
+  auto doc = load(map, dir / "doc.orchard");
+  ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
+
+  EXPECT_EQ(doc->contents.size(), 3u);
+  EXPECT_FALSE(doc->contents.empty());
+  EXPECT_EQ(doc->contents[0].key, "alpha");
+  EXPECT_EQ(doc->contents[1].key, "middle");
+  EXPECT_EQ(doc->contents[2].key, "zebra");
+
+  std::vector<std::string> order;
+  for (const auto &field : doc->contents)
+    order.push_back(field.key);
+  EXPECT_EQ(order, (std::vector<std::string>{"alpha", "middle", "zebra"}));
+
+  ASSERT_NE(doc->contents.get("zebra"), nullptr);
+  EXPECT_EQ(*doc->contents.get("zebra")->as_string(), "z");
+  EXPECT_TRUE(doc->contents.contains("middle"));
+  EXPECT_FALSE(doc->contents.contains("missing"));
+  EXPECT_EQ(doc->contents.get("missing"), nullptr);
+}
+
+TEST_F(PipelineTest, ContentsSetAndErasePreserveOrder) {
+  source_map map;
+  auto doc = load(map, "<inline>", "@no-schema\nb = 2;\na = 1;");
+  ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
+
+  EXPECT_EQ(doc->contents[0].key, "a");
+  EXPECT_EQ(doc->contents[1].key, "b");
+
+  doc->contents.set("c", 3);
+  EXPECT_EQ(doc->contents.size(), 3u);
+  EXPECT_EQ(doc->contents[2].key, "c");
+
+  doc->contents.set("a", 10);
+  EXPECT_EQ(doc->contents.size(), 3u);
+  ASSERT_NE(doc->contents.get("a"), nullptr);
+  EXPECT_EQ(*doc->contents.get("a")->as_int(), 10);
+
+  EXPECT_TRUE(doc->contents.erase("b"));
+  EXPECT_EQ(doc->contents.size(), 2u);
+  EXPECT_EQ(doc->contents[0].key, "a");
+  EXPECT_EQ(doc->contents[1].key, "c");
+  EXPECT_FALSE(doc->contents.erase("missing"));
+
+  std::vector<std::string> keys;
+  for (auto &field : doc->contents)
+    keys.push_back(field.key);
+  EXPECT_EQ(keys, (std::vector<std::string>{"a", "c"}));
+}
+
+TEST_F(PipelineTest, ContentsTreatsNonTableRootAsEmpty) {
+  contents empty;
+  EXPECT_TRUE(empty.empty());
+  EXPECT_EQ(empty.size(), 0u);
+  EXPECT_EQ(empty.get("a"), nullptr);
+  EXPECT_FALSE(empty.contains("a"));
+  EXPECT_TRUE(empty.begin() == empty.end());
+
+  contents scalar{value{1}};
+  EXPECT_TRUE(scalar.empty());
+  EXPECT_EQ(scalar.get("a"), nullptr);
+  EXPECT_FALSE(scalar.erase("a"));
+
+  // set() on a non-table root resets to an empty table first.
+  scalar.set("b", 2);
+  scalar.set("a", 1);
+  EXPECT_EQ(scalar.size(), 2u);
+  EXPECT_EQ(scalar[0].key, "a");
+  EXPECT_EQ(scalar[1].key, "b");
+}
+
+TEST_F(PipelineTest, ContentsInteropsWithWrite) {
+  write("doc.schema.orchard", R"(
+fields {
+  name: string;
+}
+)");
+  write("doc.orchard", "name = \"x\";");
+
+  source_map map;
+  auto doc = load(map, dir / "doc.orchard");
+  ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
+
+  auto text = ::orchard::dot::write(doc->contents);
+  ASSERT_TRUE(text.has_value()) << render(text.error(), map);
+  EXPECT_NE(text->find("name = \"x\";"), std::string::npos);
 }
 
 } // namespace

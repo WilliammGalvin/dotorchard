@@ -49,7 +49,7 @@ int main(int argc, char **argv) {
   if (check_only)
     return 0;
 
-  auto text = orchard::dot::write(doc->root);
+  auto text = orchard::dot::write(doc->contents);
   if (!text) {
     std::cerr << orchard::dot::render(text.error(), map);
     return 1;

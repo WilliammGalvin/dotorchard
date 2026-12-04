@@ -4,6 +4,7 @@
 #include <orchard/dot/base/diagnostic.hpp>
 #include <orchard/dot/base/file_io.hpp>
 #include <orchard/dot/base/source_file.hpp>
+#include <orchard/dot/model/contents.hpp>
 #include <orchard/dot/model/convert.hpp>
 #include <orchard/dot/model/value.hpp>
 #include <orchard/dot/schema/schema.hpp>
@@ -24,19 +25,39 @@
 /// and failures aggregate into a `diagnostics` vector for `render_all()`.
 namespace orchard::dot {
 
+// The `loaded_document::contents` member intentionally shares its name with
+// its type (so call sites read `doc->contents`); silence that warning for
+// the declaration only. GCC names it -Wchanges-meaning and promotes it to
+// an error under this project's flags; other compilers are unaffected.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wchanges-meaning"
+#endif
+
 /// \brief A successfully loaded document plus non-fatal warnings.
 ///
-/// `root` is the verified document (with defaults applied), or the parsed
-/// value as-is for `@no-schema`. `warnings` holds `severity::warning`
+/// `contents` is the verified document (with defaults applied), or the
+/// parsed value as-is for `@no-schema`. Read top-level fields in
+/// sorted-key order through `contents` (`get()` / `operator[]` /
+/// iteration); the raw root stays available as `contents.root()` for
+/// `write()` / `from_value<T>()` (which also accept `contents` directly
+/// via its implicit conversion). `warnings` holds `severity::warning`
 /// diagnostics (e.g. `redundant_directive`); it is empty when clean and
 /// never contains errors — errors fail the load instead (see
 /// `has_errors()`).
 struct loaded_document {
-  /// \brief The verified (or explicitly unvalidated) document root.
-  value root;
+  /// \brief The verified (or explicitly unvalidated) document contents.
+  ///
+  /// Sorted-key access over the document root; a non-table root behaves
+  /// as empty for every read.
+  contents contents;
   /// \brief Non-fatal warnings; empty when clean.
   diagnostics warnings;
 };
+
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 /// \brief A successfully loaded model plus non-fatal warnings.
 ///
@@ -105,7 +126,7 @@ load_model(source_map &map, const file_path &document) {
   if (!doc)
     return std::unexpected(std::move(doc.error()));
 
-  auto model = from_value<T>(doc->root);
+  auto model = from_value<T>(doc->contents);
   if (!model)
     return std::unexpected(diagnostics{std::move(model.error())});
 
@@ -127,7 +148,7 @@ load_model(source_map &map, std::string name, std::string text) {
   if (!doc)
     return std::unexpected(std::move(doc.error()));
 
-  auto model = from_value<T>(doc->root);
+  auto model = from_value<T>(doc->contents);
   if (!model)
     return std::unexpected(diagnostics{std::move(model.error())});
 
@@ -151,7 +172,7 @@ load_model_all(source_map &map, const file_path &document) {
   if (!doc)
     return std::unexpected(std::move(doc.error()));
 
-  auto model = from_value_all<T>(doc->root);
+  auto model = from_value_all<T>(doc->contents);
   if (!model)
     return std::unexpected(std::move(model.error()));
 
@@ -173,7 +194,7 @@ load_model_all(source_map &map, std::string name, std::string text) {
   if (!doc)
     return std::unexpected(std::move(doc.error()));
 
-  auto model = from_value_all<T>(doc->root);
+  auto model = from_value_all<T>(doc->contents);
   if (!model)
     return std::unexpected(std::move(model.error()));
 

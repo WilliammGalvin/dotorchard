@@ -53,13 +53,12 @@ TEST_F(DirectiveLoadTest, SiblingSchemaIsFound) {
   auto doc = load(map, dir / "doc.orchard");
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
 
-  const auto *root = doc->root.as_table();
-  ASSERT_NE(root, nullptr);
-  ASSERT_NE(root->get("name"), nullptr);
-  EXPECT_EQ(*root->get("name")->as_string(), "x");
+  const auto *name = doc->contents.get("name");
+  ASSERT_NE(name, nullptr);
+  EXPECT_EQ(*name->as_string(), "x");
 
   // Embedded defaults are applied like a separate schema file.
-  const auto *level = root->get("level");
+  const auto *level = doc->contents.get("level");
   ASSERT_NE(level, nullptr);
   ASSERT_NE(level->as_int(), nullptr);
   EXPECT_EQ(*level->as_int(), 2);
@@ -93,7 +92,7 @@ TEST_F(DirectiveLoadTest, SchemaDirectiveResolvesRelativeToDocument) {
   source_map map;
   auto doc = load(map, dir / "doc.orchard");
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
-  EXPECT_EQ(*doc->root.as_table()->get("name")->as_string(), "x");
+  EXPECT_EQ(*doc->contents.get("name")->as_string(), "x");
 }
 
 TEST_F(DirectiveLoadTest, SchemaDirectiveAcceptsAbsolutePath) {
@@ -127,7 +126,7 @@ TEST_F(DirectiveLoadTest, RedundantSchemaDirectiveWarns) {
   source_map map;
   auto doc = load(map, dir / "doc.orchard");
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
-  EXPECT_EQ(*doc->root.as_table()->get("name")->as_string(), "x");
+  EXPECT_EQ(*doc->contents.get("name")->as_string(), "x");
 
   ASSERT_EQ(doc->warnings.size(), 1u);
   EXPECT_EQ(doc->warnings[0].level, severity::warning);
@@ -162,7 +161,7 @@ TEST_F(DirectiveLoadTest, NoSchemaSkipsValidation) {
   source_map map;
   auto doc = load(map, dir / "doc.orchard");
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
-  EXPECT_EQ(*doc->root.as_table()->get("name")->as_int(), 1);
+  EXPECT_EQ(*doc->contents.get("name")->as_int(), 1);
 }
 
 TEST_F(DirectiveLoadTest, NoSchemaIgnoresSibling) {
@@ -192,15 +191,13 @@ name = "x";
   auto doc = load(map, dir / "doc.orchard");
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
 
-  const auto *root = doc->root.as_table();
-  ASSERT_NE(root, nullptr);
-  EXPECT_EQ(root->size(), 2u);
-  EXPECT_EQ(*root->get("name")->as_string(), "x");
+  EXPECT_EQ(doc->contents.size(), 2u);
+  EXPECT_EQ(*doc->contents.get("name")->as_string(), "x");
   // The schema block is stripped before validation, not an unknown key.
-  EXPECT_EQ(root->get("schema"), nullptr);
+  EXPECT_EQ(doc->contents.get("schema"), nullptr);
   // Embedded defaults are applied.
-  ASSERT_NE(root->get("level"), nullptr);
-  EXPECT_EQ(*root->get("level")->as_int(), 2);
+  ASSERT_NE(doc->contents.get("level"), nullptr);
+  EXPECT_EQ(*doc->contents.get("level")->as_int(), 2);
 }
 
 TEST_F(DirectiveLoadTest, ContainedValidatesRestOfDocument) {
@@ -263,7 +260,7 @@ TEST_F(DirectiveLoadTest, StringLoadWithNoSchemaDirective) {
   source_map map;
   auto doc = load(map, "<inline>", "@no-schema\nname = 1;");
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
-  EXPECT_EQ(*doc->root.as_table()->get("name")->as_int(), 1);
+  EXPECT_EQ(*doc->contents.get("name")->as_int(), 1);
 }
 
 TEST_F(DirectiveLoadTest, StringLoadWithoutDirectiveFails) {
@@ -282,7 +279,7 @@ TEST_F(DirectiveLoadTest, StringLoadSchemaDirectiveResolvesAgainstCwd) {
   source_map map;
   auto doc = load(map, "<inline>", text);
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
-  EXPECT_EQ(*doc->root.as_table()->get("name")->as_string(), "x");
+  EXPECT_EQ(*doc->contents.get("name")->as_string(), "x");
 }
 
 TEST_F(DirectiveLoadTest, StringLoadContained) {
@@ -296,8 +293,8 @@ schema {
 name = "x";
 )");
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
-  EXPECT_EQ(doc->root.as_table()->size(), 1u);
-  EXPECT_EQ(*doc->root.as_table()->get("name")->as_string(), "x");
+  EXPECT_EQ(doc->contents.size(), 1u);
+  EXPECT_EQ(*doc->contents.get("name")->as_string(), "x");
 }
 
 } // namespace

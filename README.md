@@ -112,9 +112,13 @@ if (!doc) {
   return 1;
 }
 
-const table& root = *doc->root.as_table();
-if (const auto* name = root.get("name"))
+const auto* name = doc->contents.get("name");
+if (name)
   std::cout << *name->as_string() << '\n';
+
+// Sorted access: iteration and operator[] visit keys in byte order.
+for (const auto& field : doc->contents)
+  std::cout << field.key << '\n';
 
 // Non-fatal warnings (e.g. a redundant directive) ride along on success:
 if (!doc->warnings.empty())
