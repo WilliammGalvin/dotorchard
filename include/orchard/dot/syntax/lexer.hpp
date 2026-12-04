@@ -11,21 +11,53 @@
 #include <string_view>
 #include <vector>
 
+/// \file lexer.hpp
+/// \brief Tokenizer: raw text → `token` stream.
+///
+/// `lexer(source, file).lex()` scans the whole input and returns the token
+/// list (always terminated by `eof`) or the first lexical `diagnostic`
+/// (`unexpected_character`, `unterminated_string`, `newline_in_string`,
+/// `invalid_escape`, `malformed_number`). Comments (`#` to end of line)
+/// and whitespace are skipped; `token::content` borrows from the input
+/// text, so the source must outlive the tokens.
 namespace orchard::dot {
 
+/// \brief One lexical unit: kind, source text, and location.
+///
+/// `content` is a view into the lexed source (for a string literal it
+/// includes the quotes and escapes; unescaping happens in the parser).
+/// `span` covers the same text and carries the `file_id` the lexer was
+/// constructed with.
 struct token {
+  /// \brief What kind of text this token holds.
   token_type type;
+  /// \brief Raw source text of the token (borrowed from the input).
   std::string_view content;
+  /// \brief Location of the token in its source file.
   source_span span;
 };
 
+/// \brief Single-shot tokenizer over one source text.
+///
+/// A lexer is constructed for one input and used once: `lex()` scans to
+/// end of input and returns the tokens. It is a lightweight view holder
+/// (source text + file id + cursor), not thread-safe during `lex()`.
 class lexer {
 public:
+  /// \brief Owned list of tokens produced by `lex()`.
   using token_list = std::vector<token>;
 
+  /// \brief Prepares to scan `source` attributed to file `file`.
+  ///
+  /// \param source Text to scan; must outlive the returned tokens.
+  /// \param file File id recorded in every token's span (default 0).
   explicit lexer(std::string_view source, file_id file = 0) noexcept
       : _source(source), _file(file) {}
 
+  /// \brief Scans the entire input.
+  ///
+  /// \returns All tokens including the final `eof`, or the first lexical
+  ///   error encountered.
   [[nodiscard]] std::expected<token_list, diagnostic> lex();
 
 private:
