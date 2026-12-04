@@ -1,45 +1,6 @@
 # Changelog
 
-## Unreleased
-
-### Changed
-
-- Single directive-based pipeline: `load(map, doc)` (file and string
-  overloads) replaces both `load_verified(map, doc, schema)` and
-  `load_auto(map, doc)`. The schema always comes from the document's
-  `@schema` / `@no-schema` / `@contained` directive or the sibling
-  `<stem>.schema.orchard` fallback. `load_model<T>` and
-  `load_model_all<T>` likewise take only the document (file and string
-  overloads) and no longer accept an explicit schema path.
-- Removed unvalidated typed helpers `parse_as<T>` and `load_as<T>`;
-  use `from_value<T>` on a `load()` result (or `load_model<T>`) so every
-  document goes through validation. Raw `load_path` / `parse_string` /
-  `parse_source` remain as low-level primitives for schemas, tests, and
-  roundtrips.
-- `load()` now returns `loaded_document{contents, warnings}` and
-  `load_model<T>` / `load_model_all<T>` return `loaded_model<T>{model,
-  warnings}` so warnings have a channel on success. New `make_warning()`
-  helper and `redundant_directive` warning (severity `warning`, load still
-  succeeds) when `@schema` names the sibling schema the loader would find
-  without a directive. The example CLI prints warnings to stderr.
-- New `contents` view (`model/contents.hpp`): `loaded_document` holds
-  `contents contents` instead of a plain `value`, with sorted-key access
-  via `get()` / `operator[]` / iteration and order-preserving `set()` /
-  `erase()`. `write(doc->contents)` and `from_value<T>(doc->contents)` keep
-  working through the implicit `const value &` conversion; the raw root is
-  `contents.root()`. The pointer-based `sorted_fields()` helpers stay for
-  existing callers.
-- `codegen_consumer` test helper takes a single document path.
-- New `orchard_dot_generate_header()` CMake helper: declare a schema and
-  the header is generated at build time (installed packages get it via
-  `find_package(orchard-dot)`; the `orchard-dot-gen` executable is now
-  exported).
-- Removed the petal CLI dependency: `example` and `orchard-dot-gen` are
-  hand-rolled again with no third-party dependencies and build everywhere.
-  `example` also accepts `-h`/`--help`. The in-repo `docs/` site sources
-  moved to a separate repo (CI docs job removed).
-
-## 1.0.0 - 2026-12-01
+## 1.0.0 - 2026-12-04
 
 ### Added
 
@@ -48,24 +9,44 @@
   directly (replaces the `type`, `required`, and nested `fields` keys).
   Bare `name: type` fields are now required.
 - Stable 1.0 compatibility policy and version header.
+- Directive-based loading pipeline: `load()` / `load_model<T>()` /
+  `load_model_all<T>()` (file and string overloads) resolve the schema
+  from the document's `@schema` / `@no-schema` / `@contained` directive
+  or the sibling `<stem>.schema.orchard` fallback, failing closed with
+  `missing_schema` when nothing resolves. No schema is ever passed
+  explicitly; unvalidated `parse_as<T>` / `load_as<T>` helpers do not
+  exist (raw `load_path` / `parse_string` / `parse_source` remain for
+  schemas, tests, and roundtrips).
+- `loaded_document{contents, warnings}` and
+  `loaded_model<T>{model, warnings}` results, with a `redundant_directive`
+  warning (severity `warning`, load still succeeds) when `@schema` names
+  the sibling schema the loader would find without a directive.
+- `contents` sorted-key view over the document root (`get()` /
+  `contains()` / `size()` / `empty()`, assert-guarded `operator[]`,
+  sorted iteration, order-preserving `set()` / `erase()`), with implicit
+  conversion back to `const value &` for `write()` and `from_value<T>()`.
+- `orchard_dot_generate_header()` CMake helper: declare a schema and the
+  header is generated at build time (installed packages get it via
+  `find_package(orchard-dot)`; the `orchard-dot-gen` executable is
+  exported).
+- `orchard-dot-gen` schema-to-struct generator with `from_value<T>` and
+  `from_value_all<T>` overloads. Struct generation covers nested tables,
+  lists of tables, lists of lists, optional fields, `any`, and `number`,
+  with keyword-safe and collision-safe names. End-to-end build check
+  compiles and runs generated code.
 - `from_value_all<T>` and `load_model_all<T>` for aggregated conversion errors.
-- Generated `from_value_all<T>` overloads in `orchard-dot-gen`.
-- CLI `--check` mode for validation without output.
-- Generate-list-of-list typing as nested vectors.
+- CLI `--check` mode for validation without output; both CLIs are
+  hand-rolled with no third-party dependencies and build everywhere.
 - ASan/UBSan CI job and `.clang-format` configuration.
 - Installed-package consumer build in CI.
 - `CONTRIBUTING.md` and `SECURITY.md`.
-- Schema directives: `@schema`, `@no-schema`, and `@contained` declare how a
-  document's schema is resolved, with a sibling `<stem>.schema.orchard`
-  fallback that fails closed with `missing_schema` when nothing resolves.
-- `load_auto` entry point (file and string overloads) implementing the
-  directive/sibling resolution; the example CLI takes a single document path.
-- `examples/` directory (renamed from `example/`) with one runnable file per
-  schema-inclusion mode.
+- `examples/` directory with one runnable file per schema-inclusion mode
+  (sibling default, `@schema`, `@no-schema`, `@contained`).
 
 ### Fixed
 
 - Guard against empty token streams in the public parser API.
+- Floating-point parsing and writing on libc++ platforms, including macOS.
 
 ## 0.3.0 - 2026-11-30
 
