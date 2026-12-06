@@ -1,0 +1,36 @@
+# Authentication service. Omits `replicas` and `health.path` on purpose:
+# the schema defaults (2 replicas, "/healthz") fill them in on load.
+
+@schema "../schemas/service.schema.orchard"
+
+name = "auth";
+image = "registry.example.com/auth:v2.4.1";
+region = "us-east";
+deployed_at = "2026-12-06T13:00:00Z";
+proxy_port = 8080;
+
+address {
+  host = "0.0.0.0";
+  port = 8443;
+}
+
+tls {
+  cert = "/etc/tls/tls.crt";
+  key = "/etc/tls/tls.key";
+}
+
+labels = ["team-identity", "tier-1"];
+
+env {
+  RUST_LOG = "info";
+  DATABASE_URL = "postgres://db/auth";
+}
+
+routes = [
+  { path = "/login"; backend_port = 8080; },
+  { path = "/refresh"; backend_port = 8080; },
+];
+
+health {
+  interval_secs = 15;
+}

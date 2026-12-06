@@ -1,0 +1,26 @@
+# A fleet of services. Takes only the fleet-wide knobs from `common` and
+# declares its own service list. `services` items are validated per entry
+# with indexed paths like `services[0].config` on failure.
+
+@import { labels, retries, region } from "common.schema.orchard";
+
+name: string;
+
+environment: string {
+  one_of = ["staging", "production"];
+}
+
+# `region` is a shared `@enum`; membership is enforced by `one_of`.
+failover_region: region?;
+
+services: list {
+  of = "table";
+  min_items = 1;
+
+  name: string;
+  config: string;
+}
+
+alerts: table? {
+  allow_unknown = true;
+}

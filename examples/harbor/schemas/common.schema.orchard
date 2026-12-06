@@ -1,0 +1,45 @@
+# Shared network and reliability primitives.
+#
+# Fields, aliases, and enums marked `pub` are importable; everything else is
+# private to this file. Try importing `internal_revision` from another schema
+# and watch the loader reject it.
+
+pub @type port int {
+  min = 1;
+  max = 65535;
+}
+
+pub @enum region { us_east, us_west, eu_central };
+
+pub address: table {
+  host: string;
+  port: int {
+    min = 1;
+    max = 65535;
+  }
+}
+
+pub tls: table? {
+  enabled: bool? {
+    default = true;
+  }
+  cert: string {
+    min_length = 1;
+  }
+  key: string {
+    min_length = 1;
+  }
+}
+
+pub retries: int? {
+  min = 0;
+  max = 10;
+  default = 3;
+}
+
+pub labels: list? {
+  of = "string";
+  unique = true;
+}
+
+internal_revision: int?;

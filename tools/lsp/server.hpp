@@ -72,6 +72,12 @@ private:
                                     const JsonValue &diags, bool with_version);
 
   std::unordered_map<std::string, OpenDocument> docs_;
+  /// \brief Whether the client negotiated UTF-16 positions at `initialize`.
+  ///
+  /// Our spans are byte offsets, which are UTF-8 positions directly. When a
+  /// client such as VS Code only accepts UTF-16, ranges are converted to
+  /// UTF-16 code units when rendering diagnostics.
+  bool use_utf16_ = false;
   bool shutdown_requested_ = false;
   bool exit_requested_ = false;
   int exit_code_ = 0;

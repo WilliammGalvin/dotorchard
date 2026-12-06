@@ -29,6 +29,19 @@
   transitive, never silently override (collisions are `invalid_schema`
   errors), and report cycles with the new `import_cycle` diagnostic.
 
+- Schema type aliases and string enums: `@type NAME BASE [constraints]`
+  declares a reusable alias (BASE is a builtin or another alias; chains are
+  allowed) and `@enum NAME { member, ... }` declares a string enum. Both
+  accept a leading `pub` for imports, share the top-level namespace with
+  fields (collisions are `invalid_schema`), reject builtin type names, and
+  are top-level only. Aliases merge under a use-site field's own definition
+  (the field wins per key; a use-site `fields` table replaces the alias's
+  wholesale); enums desugar to `string` + `one_of`, so defaults, validation,
+  codegen (`std::string`), and models use the existing string path. `of` in
+  lists still accepts builtin type names only, not aliases or enums. A
+  document starting with `@type`/`@enum` fails with the same dedicated
+  "schema files only" message as `@import`.
+
 - Host-defined custom directive tags (e.g. `@cherry`): any `@tag` other
   than `@schema` and `@no-schema` is parsed as
   `schema_directive_kind::custom` with the tag in `schema_directive::tag`.
@@ -47,8 +60,21 @@
   parse error.
 - Leading UTF-8 byte-order marks are stripped when files are loaded, so
   BOM-prefixed files parse normally.
+- `timestamp` schema type for RFC 3339 date-times
+  (`YYYY-MM-DDTHH:MM:SS[.frac](Z|±HH:MM)`, lowercase `t`/`z` accepted),
+  stored as strings. Non-string values fail with `type_mismatch`; badly
+  shaped strings fail with the new `invalid_timestamp` diagnostic.
+  `min`/`max` stay numeric-only, `min_length`/`max_length` apply to the
+  underlying string bytes, and codegen maps `timestamp` to `std::string`.
 - `is_orchard_path()` helper for the (exact, case-sensitive) `.orchard`
   extension check, shared by `load_path()`, `load_schema()`, and `load()`.
+- `orchard-dot-lsp` language server plus VSCode and Neovim clients
+  (`editors/`): push diagnostics and syntax highlighting driven by the
+  same loader the CLI uses.
+- `orchard` command-line interface (installed on `PATH`): `orchard
+  validate` checks documents and `*.schema.orchard` schemas (silent on
+  success, rendered diagnostics and exit 1 on failure, exit 2 on usage
+  errors; `-` reads stdin), and `orchard gen` mirrors `orchard-dot-gen`.
 
 ## 1.0.0 - 2026-12-04
 

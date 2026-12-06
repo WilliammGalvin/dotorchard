@@ -83,6 +83,58 @@ level: int? {
   EXPECT_EQ(*level->as_int(), 2);
 }
 
+TEST_F(PipelineTest, LoadsTimestampThroughImportedSchema) {
+  write("common.schema.orchard", R"(
+pub deployed_at: timestamp? {
+  default = "2026-12-06T13:00:00Z";
+}
+)");
+  write("doc.schema.orchard",
+        "@import \"common.schema.orchard\";\nname: string;\n");
+  write("doc.orchard",
+        "name = \"x\";\ndeployed_at = \"2026-12-07T09:30:00+02:00\";");
+
+  source_map map;
+  auto doc = load(map, dir / "doc.orchard");
+  ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
+
+  const auto *stamp = doc->contents.get("deployed_at");
+  ASSERT_NE(stamp, nullptr);
+  ASSERT_NE(stamp->as_string(), nullptr);
+  EXPECT_EQ(*stamp->as_string(), "2026-12-07T09:30:00+02:00");
+}
+
+TEST_F(PipelineTest, AppliesImportedTimestampDefault) {
+  write("common.schema.orchard", R"(
+pub deployed_at: timestamp? {
+  default = "2026-12-06T13:00:00Z";
+}
+)");
+  write("doc.schema.orchard",
+        "@import \"common.schema.orchard\";\nname: string;\n");
+  write("doc.orchard", "name = \"x\";");
+
+  source_map map;
+  auto doc = load(map, dir / "doc.orchard");
+  ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
+
+  const auto *stamp = doc->contents.get("deployed_at");
+  ASSERT_NE(stamp, nullptr);
+  ASSERT_NE(stamp->as_string(), nullptr);
+  EXPECT_EQ(*stamp->as_string(), "2026-12-06T13:00:00Z");
+}
+
+TEST_F(PipelineTest, RejectsBadTimestampOnLoad) {
+  write("doc.schema.orchard", "when: timestamp?;");
+  write("doc.orchard", "when = \"2026-13-01T00:00:00Z\";");
+
+  source_map map;
+  auto doc = load(map, dir / "doc.orchard");
+  ASSERT_FALSE(doc.has_value());
+  ASSERT_FALSE(doc.error().empty());
+  EXPECT_EQ(doc.error().front().code, diag_code::invalid_timestamp);
+}
+
 TEST_F(PipelineTest, ReturnsValidationDiagnostics) {
   write("doc.schema.orchard", R"(
 name: string;

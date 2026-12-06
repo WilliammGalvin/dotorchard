@@ -1,5 +1,6 @@
 #include "server.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <optional>
@@ -94,8 +95,37 @@ JsonValue make_error(const JsonValue &id, long long code,
   return message;
 }
 
+// Counts UTF-16 code units in the first `byte_prefix` bytes of `line`
+// (astral characters count two). Used when the client negotiated UTF-16;
+// our spans are byte offsets, which are UTF-8 positions directly.
+long long utf16_units(std::string_view line, std::size_t byte_prefix) {
+  long long units = 0;
+  const std::size_t n = std::min(byte_prefix, line.size());
+  std::size_t i = 0;
+  while (i < n) {
+    const unsigned char c = static_cast<unsigned char>(line[i]);
+    std::size_t width = 1;
+    if ((c & 0x80) == 0) {
+      width = 1;
+    } else if ((c & 0xE0) == 0xC0) {
+      width = 2;
+    } else if ((c & 0xF0) == 0xE0) {
+      width = 3;
+    } else if ((c & 0xF8) == 0xF0) {
+      width = 4;
+    } else {
+      width = 1; // stray continuation byte: count one, move on
+    }
+    if (i + width > n)
+      break; // span cut inside a character: stop at the boundary
+    units += (width == 4) ? 2 : 1;
+    i += width;
+  }
+  return units;
+}
+
 JsonValue diagnostics_to_json(const dot::diagnostics &diags,
-                               const dot::source_map &map) {
+                               const dot::source_map &map, bool utf16) {
   JsonValue out = JsonValue::array();
   for (const auto &diag : diags) {
     long long start_line = 0;
@@ -107,19 +137,30 @@ JsonValue diagnostics_to_json(const dot::diagnostics &diags,
       const dot::source_file &file = map.get(diag.span.file);
       const dot::line_col begin = file.locate(diag.span.begin);
       const dot::line_col end = file.locate(diag.span.end);
-      // `locate()` is 1-based; LSP ranges are 0-based.
+      // `locate()` is 1-based with byte columns; LSP ranges are 0-based.
+      // UTF-8 positions are byte offsets directly; UTF-16 positions count
+      // code units along the line text.
       start_line = static_cast<long long>(begin.line) - 1;
-      start_char = static_cast<long long>(begin.column) - 1;
       end_line = static_cast<long long>(end.line) - 1;
-      end_char = static_cast<long long>(end.column) - 1;
+      long long start_col = static_cast<long long>(begin.column) - 1;
+      long long end_col = static_cast<long long>(end.column) - 1;
+      if (start_col < 0)
+        start_col = 0;
+      if (end_col < 0)
+        end_col = 0;
+      if (utf16) {
+        start_char = utf16_units(file.line_text(begin.line),
+                                 static_cast<std::size_t>(start_col));
+        end_char = utf16_units(file.line_text(end.line),
+                               static_cast<std::size_t>(end_col));
+      } else {
+        start_char = start_col;
+        end_char = end_col;
+      }
       if (start_line < 0)
         start_line = 0;
-      if (start_char < 0)
-        start_char = 0;
       if (end_line < 0)
         end_line = 0;
-      if (end_char < 0)
-        end_char = 0;
     }
 
     long long severity = 1;
@@ -266,7 +307,7 @@ JsonValue Server::analyze(OpenDocument &doc) {
   }
 
   doc.last_diags = diags;
-  return diagnostics_to_json(diags, map);
+  return diagnostics_to_json(diags, map, use_utf16_);
 }
 
 std::string Server::publish(const OpenDocument &doc, const JsonValue &diags,
@@ -292,8 +333,37 @@ std::vector<std::string> Server::on_request(const JsonValue &message,
 
   const std::string &method = method_value->as_string();
   if (method == "initialize") {
+    // Negotiate the position encoding from the client's list. Our spans are
+    // byte offsets (UTF-8 positions directly); if the client cannot do
+    // UTF-8, convert to UTF-16 code units when rendering ranges.
+    use_utf16_ = false;
+    // `general` lives inside the client's `capabilities`
+    // (`params.capabilities.general.positionEncodings`).
+    if (const JsonValue *params = message.find("params");
+        params != nullptr && params->type() == JsonValue::Type::Object) {
+      if (const JsonValue *caps = params->find("capabilities");
+          caps != nullptr && caps->type() == JsonValue::Type::Object) {
+        if (const JsonValue *general = caps->find("general");
+            general != nullptr &&
+            general->type() == JsonValue::Type::Object) {
+          if (const JsonValue *encodings = general->find("positionEncodings");
+              encodings != nullptr &&
+              encodings->type() == JsonValue::Type::Array) {
+            bool has_utf8 = false;
+            bool has_utf16 = false;
+            for (const auto &encoding : encodings->items()) {
+              if (encoding.type() != JsonValue::Type::String)
+                continue;
+              has_utf8 = has_utf8 || encoding.as_string() == "utf-8";
+              has_utf16 = has_utf16 || encoding.as_string() == "utf-16";
+            }
+            use_utf16_ = !has_utf8 && has_utf16;
+          }
+        }
+      }
+    }
     JsonValue capabilities = JsonValue::object();
-    capabilities.set("positionEncoding", JsonValue::text("utf-8"));
+    capabilities.set("positionEncoding", JsonValue::text(use_utf16_ ? "utf-16" : "utf-8"));
     capabilities.set("textDocumentSync", JsonValue::integer(1));
     JsonValue server_info = JsonValue::object();
     server_info.set("name", JsonValue::text(kServerName));
@@ -416,7 +486,7 @@ std::vector<std::string> Server::on_notification(const JsonValue &message) {
     if (it == docs_.end())
       return out;
 
-    out.push_back(publish(it->second, diagnostics_to_json({}, *it->second.map),
+    out.push_back(publish(it->second, diagnostics_to_json({}, *it->second.map, use_utf16_),
                           false));
     docs_.erase(it);
     return out;

@@ -104,6 +104,7 @@ std::string sanitize_namespace(std::string_view name) {
 std::string scalar_type(schema_type type) {
   switch (type) {
   case schema_type::string:
+  case schema_type::timestamp:
     return "std::string";
   case schema_type::integer:
     return "std::int64_t";

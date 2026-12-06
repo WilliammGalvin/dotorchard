@@ -5,6 +5,8 @@
 #include <string>
 #include <string_view>
 
+#include "timestamp.hpp"
+
 namespace orchard::dot {
 
 namespace {
@@ -162,6 +164,30 @@ void validate_scalar(const value &v, const field_schema &field,
     }
   }
 
+  if (field.type == schema_type::timestamp) {
+    const auto length = static_cast<std::int64_t>(v.as_string()->size());
+
+    if (field.min_length && length < *field.min_length) {
+      out.push_back(make_error(
+          diag_code::out_of_range, v.span(),
+          display_path(path) + " is shorter than minimum length " +
+              std::to_string(*field.min_length)));
+    }
+
+    if (field.max_length && length > *field.max_length) {
+      out.push_back(make_error(
+          diag_code::out_of_range, v.span(),
+          display_path(path) + " is longer than maximum length " +
+              std::to_string(*field.max_length)));
+    }
+
+    if (!detail::is_valid_timestamp(*v.as_string())) {
+      out.push_back(make_error(diag_code::invalid_timestamp, v.span(),
+                               display_path(path) +
+                                   " is not a valid RFC 3339 timestamp"));
+    }
+  }
+
   if (field.type == schema_type::integer) {
     const auto number = *v.as_int();
 
@@ -264,6 +290,18 @@ void validate_value(const value &v, const field_schema &field,
         if (!matches(*field.element_type, item.kind())) {
           add_type_mismatch(out, item, *field.element_type, item_path);
           continue;
+        }
+
+        if (*field.element_type == schema_type::timestamp) {
+          // List items skip length checks like other scalars, but a
+          // mistyped timestamp is invalid data, not a violated constraint.
+          const auto *text = item.as_string();
+          if (text != nullptr && !detail::is_valid_timestamp(*text)) {
+            out.push_back(make_error(
+                diag_code::invalid_timestamp, item.span(),
+                display_path(item_path) +
+                    " is not a valid RFC 3339 timestamp"));
+          }
         }
 
         if (*field.element_type == schema_type::table) {

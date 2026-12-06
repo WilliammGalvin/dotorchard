@@ -103,3 +103,56 @@ target: table? {
   EXPECT_NE(header.find("reader.allow_unknown();"), std::string::npos);
   EXPECT_EQ(header.find("namespace"), std::string::npos);
 }
+
+TEST(CodegenTest, MapsAliasesAndEnumsToUnderlyingTypes) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+@type port int {
+  min = 1;
+  max = 65535;
+}
+@enum region { us_east, us_west }
+proxy: port?;
+home: region?;
+primary: region;
+)");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  const auto header = codegen::generate_header(
+      *s, {.root_name = "service", .namespace_name = ""});
+
+  EXPECT_NE(header.find("std::optional<std::int64_t> proxy{};"),
+            std::string::npos);
+  EXPECT_NE(header.find("std::optional<std::string> home{};"),
+            std::string::npos);
+  EXPECT_NE(header.find("std::string primary{};"), std::string::npos);
+  EXPECT_NE(header.find("reader.optional(\"proxy\", out.proxy);"),
+            std::string::npos);
+  EXPECT_NE(header.find("reader.required(\"primary\", out.primary);"),
+            std::string::npos);
+}
+
+TEST(CodegenTest, MapsTimestampToString) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+created: timestamp;
+
+updated: timestamp?;
+
+stamps: list? {
+  of = "timestamp";
+}
+)");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  const auto header = codegen::generate_header(
+      *s, {.root_name = "doc", .namespace_name = ""});
+
+  EXPECT_NE(header.find("std::string created{};"), std::string::npos);
+  EXPECT_NE(header.find("std::optional<std::string> updated{};"),
+            std::string::npos);
+  EXPECT_NE(header.find("std::optional<std::vector<std::string>> stamps{};"),
+            std::string::npos);
+  EXPECT_NE(header.find("reader.required(\"created\", out.created);"),
+            std::string::npos);
+}

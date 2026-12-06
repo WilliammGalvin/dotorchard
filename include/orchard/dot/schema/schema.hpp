@@ -22,7 +22,11 @@
 /// `min`/`max`, `min_length`/`max_length`, `min_items`/`max_items`,
 /// `unique`, `of`, `one_of`, nested `fields`, `allow_unknown`).
 /// Supported types are `string`, `int`, `float`, `number`, `bool`, `list`,
-/// `table`, and `any`.
+/// `table`, `any`, and `timestamp`.
+///
+/// Top-level `@type NAME BASE [constraints]` declares a reusable alias and
+/// `@enum NAME { member, ... }` declares a string enum (desugared to
+/// `string` + `one_of`). Prefix either with `pub` to make it importable.
 ///
 /// Load a schema with `load_schema()` (file) or `parse_schema()` (text),
 /// then `apply_defaults()` + `validate()`, or use the one-step
@@ -51,6 +55,8 @@ enum class schema_type : std::uint8_t {
   table,
   /// \brief Any value type (constraints still apply when given).
   any,
+  /// \brief RFC 3339 date-time, stored as a string.
+  timestamp,
 };
 
 /// \brief Returns the schema-language name (`"string"`, `"int"`, ...).
@@ -61,8 +67,10 @@ enum class schema_type : std::uint8_t {
 
 /// \brief Parses a schema-language type name.
 ///
+/// \brief Parses a schema-language type name.
+///
 /// Accepts `"string"`, `"int"`, `"float"`, `"number"`, `"bool"`, `"list"`,
-/// `"table"`, and `"any"`.
+/// `"table"`, `"any"`, and `"timestamp"`.
 ///
 /// \param name Candidate type name.
 /// \returns The matching `schema_type`, or nullopt when unknown.
@@ -98,9 +106,9 @@ struct field_schema {
   std::optional<value> min;
   /// \brief Inclusive upper bound for numeric fields.
   std::optional<value> max;
-  /// \brief Minimum string length in bytes.
+  /// \brief Minimum string length in bytes (timestamps included).
   std::optional<std::int64_t> min_length;
-  /// \brief Maximum string length in bytes.
+  /// \brief Maximum string length in bytes (timestamps included).
   std::optional<std::int64_t> max_length;
   /// \brief Minimum list size.
   std::optional<std::int64_t> min_items;

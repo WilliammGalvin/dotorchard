@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "schema/schema_syntax.hpp"
+#include "timestamp.hpp"
 
 namespace orchard::dot {
 
@@ -42,10 +43,31 @@ struct import_edge {
   source_span use_span; // statement that pulled it in (`no_span` at the root)
 };
 
-bool is_public_field(const table &definition) {
-  const auto *marker = definition.get("pub");
-  const auto *flag = marker != nullptr ? marker->as_bool() : nullptr;
+bool has_marker(const table &definition, std::string_view marker) {
+  const auto *flag_value = definition.get(marker);
+  const auto *flag = flag_value != nullptr ? flag_value->as_bool() : nullptr;
   return flag != nullptr && *flag;
+}
+
+bool is_public_field(const table &definition) {
+  return has_marker(definition, "pub");
+}
+
+bool is_alias_definition(const table &definition) {
+  return has_marker(definition, detail::schema_alias_marker);
+}
+
+bool is_enum_definition(const table &definition) {
+  return has_marker(definition, detail::schema_enum_marker);
+}
+
+bool is_declaration_definition(const table &definition) {
+  return is_alias_definition(definition) || is_enum_definition(definition);
+}
+
+const table *definition_named(const table &root, std::string_view name) {
+  const value *found = root.get(name);
+  return found != nullptr ? found->as_table() : nullptr;
 }
 
 void strip_pub_markers(table &fields) {
@@ -71,9 +93,277 @@ void copy_entry(table &out, const entry &member) {
   (void)out.insert(std::move(slot));
 }
 
-// Merges one import's fields into `fields`. Full imports take every public
-// top-level field; selective imports take exactly the named fields, which
-// must exist and be public.
+// Expands `@type` aliases and `@enum` declarations in a merged schema
+// table. Declarations stay in the table when `strip_declarations` is false
+// (an imported file must still expose its public aliases/enums to the
+// importer); the final top-level schema removes them.
+bool expand_schema_declarations(table &root, diagnostics &errors,
+                                bool strip_declarations);
+
+// Copies every constraint entry of a declaration except the internal
+// markers and the `pub` visibility flag.
+table copy_constraints(const table &definition) {
+  table out;
+  for (const auto &member : definition) {
+    if (member.key == "pub" ||
+        member.key == detail::schema_alias_marker ||
+        member.key == detail::schema_enum_marker)
+      continue;
+    copy_entry(out, member);
+  }
+
+  return out;
+}
+
+// Overlays `definition`'s constraints on `base` (the use site wins per
+// key). `type` is handled separately by the caller because it names the
+// alias rather than a concrete type. A `fields` table replaces wholesale.
+void overlay_constraints(table &base, const table &definition) {
+  for (const auto &member : definition) {
+    if (member.key == "type" || member.key == "pub" ||
+        member.key == detail::schema_alias_marker ||
+        member.key == detail::schema_enum_marker)
+      continue;
+
+    base.set(member.key, member.val);
+  }
+}
+
+struct alias_resolver {
+  const table &root;
+  diagnostics &errors;
+  std::vector<std::string> active;
+  std::vector<std::pair<std::string, table>> resolved;
+  std::vector<std::string> failed;
+
+  // Returns the concrete definition for alias `name`, or nullopt after
+  // reporting an unknown base type or a cycle.
+  std::optional<table> resolve(std::string_view name);
+
+  void mark_failed(std::string_view name) {
+    for (const auto &failed_name : failed) {
+      if (failed_name == name)
+        return;
+    }
+
+    failed.emplace_back(name);
+  }
+};
+
+bool expand_field_table(table &fields, alias_resolver &resolver);
+
+std::optional<table> alias_resolver::resolve(std::string_view name) {
+  for (const auto &cached : resolved) {
+    if (cached.first == name)
+      return cached.second;
+  }
+
+  for (const auto &failed_name : failed) {
+    if (failed_name == name)
+      return std::nullopt;
+  }
+
+  const table *definition = definition_named(root, name);
+  if (definition == nullptr || !is_alias_definition(*definition))
+    return std::nullopt;
+
+  auto cycle = active.end();
+  for (auto it = active.begin(); it != active.end(); ++it) {
+    if (*it == name) {
+      cycle = it;
+      break;
+    }
+  }
+
+  if (cycle != active.end()) {
+    std::string chain;
+    for (auto it = cycle; it != active.end(); ++it) {
+      chain += "'" + *it + "' -> ";
+      mark_failed(*it);
+    }
+    chain += "'" + std::string(name) + "'";
+    mark_failed(name);
+    errors.push_back(make_error(diag_code::invalid_schema,
+                                key_span_of(root, name),
+                                "alias cycle " + chain));
+    return std::nullopt;
+  }
+
+  const value *type_value = definition->get("type");
+  const auto *type_text =
+      type_value != nullptr ? type_value->as_string() : nullptr;
+  if (type_text == nullptr)
+    return std::nullopt;
+
+  active.emplace_back(name);
+  table result;
+  bool ok = false;
+
+  if (parse_schema_type(*type_text)) {
+    result = copy_constraints(*definition);
+    ok = true;
+  } else {
+    const table *base = definition_named(root, *type_text);
+    if (base != nullptr && is_alias_definition(*base)) {
+      auto base_definition = resolve(*type_text);
+      if (base_definition) {
+        result = std::move(*base_definition);
+        overlay_constraints(result, *definition);
+        ok = true;
+      }
+    } else if (base != nullptr && is_enum_definition(*base)) {
+      mark_failed(name);
+      errors.push_back(make_error(
+          diag_code::invalid_schema, type_value->span(),
+          "alias '" + std::string(name) + "' has unknown type '" +
+              *type_text +
+              "'; an alias takes a builtin type or another alias"));
+    } else {
+      mark_failed(name);
+      errors.push_back(make_error(
+          diag_code::invalid_schema, type_value->span(),
+          "alias '" + std::string(name) + "' has unknown type '" +
+              *type_text + "'"));
+    }
+  }
+
+  if (ok) {
+    if (value *fields_value = result.get("fields"); fields_value != nullptr) {
+      if (auto *nested = fields_value->as_table())
+        ok = expand_field_table(*nested, *this);
+    }
+  }
+
+  active.pop_back();
+  if (!ok) {
+    mark_failed(name);
+    return std::nullopt;
+  }
+
+  resolved.emplace_back(std::string(name), result);
+  return result;
+}
+
+bool expand_field_definition(std::string_view name, table &definition,
+                             alias_resolver &resolver) {
+  const value *type_value = definition.get("type");
+  if (type_value == nullptr)
+    return true;
+
+  const auto *type_text = type_value->as_string();
+  if (type_text == nullptr)
+    return true;
+
+  const std::string type_name = *type_text;
+  const source_span type_span = type_value->span();
+
+  if (const table *enum_definition = definition_named(resolver.root, type_name);
+      enum_definition != nullptr && is_enum_definition(*enum_definition)) {
+    if (const value *one_of = definition.get("one_of"); one_of != nullptr) {
+      resolver.errors.push_back(make_error(
+          diag_code::invalid_schema, one_of->span(),
+          field_label(name) + " cannot combine enum type '" + type_name +
+              "' with an explicit 'one_of'"));
+      return false;
+    }
+
+    // Enums desugar to `string` + `one_of`, so validation, defaults, codegen,
+    // and model conversion all take the existing string path.
+    definition.set("type", value(std::string("string")).with_span(type_span));
+    if (const value *members = enum_definition->get("one_of"))
+      definition.set("one_of", *members);
+    return true;
+  }
+
+  if (const table *alias_definition = definition_named(resolver.root, type_name);
+      alias_definition != nullptr && is_alias_definition(*alias_definition)) {
+    auto alias = resolver.resolve(type_name);
+    if (!alias)
+      return false;
+
+    // The field's own definition wins per key; the alias fills the rest.
+    for (const auto &member : *alias) {
+      if (member.key == "pub" ||
+          member.key == detail::schema_alias_marker ||
+          member.key == detail::schema_enum_marker)
+        continue;
+
+      if (member.key == "type") {
+        definition.set("type", member.val);
+        continue;
+      }
+
+      if (definition.get(member.key) == nullptr)
+        definition.set(member.key, member.val);
+    }
+  }
+
+  // Nested declarations may use aliases too, whether they came from the
+  // field itself or from the alias definition.
+  if (value *fields_value = definition.get("fields"); fields_value != nullptr) {
+    if (auto *nested = fields_value->as_table())
+      return expand_field_table(*nested, resolver);
+  }
+
+  return true;
+}
+
+bool expand_field_table(table &fields, alias_resolver &resolver) {
+  bool ok = true;
+  for (auto &member : fields) {
+    auto *definition = member.val.as_table();
+    if (definition == nullptr || is_declaration_definition(*definition))
+      continue;
+
+    if (!expand_field_definition(member.key, *definition, resolver))
+      ok = false;
+  }
+
+  return ok;
+}
+
+bool expand_schema_declarations(table &root, diagnostics &errors,
+                                bool strip_declarations) {
+  alias_resolver resolver{root, errors, {}, {}, {}};
+  bool ok = true;
+
+  // Resolve every alias up front so unknown bases and cycles are reported
+  // even when the alias is never used.
+  for (const auto &member : root) {
+    const auto *definition = member.val.as_table();
+    if (definition != nullptr && is_alias_definition(*definition)) {
+      if (!resolver.resolve(member.key))
+        ok = false;
+    }
+  }
+
+  for (auto &member : root) {
+    auto *definition = member.val.as_table();
+    if (definition == nullptr || is_declaration_definition(*definition))
+      continue;
+
+    if (!expand_field_definition(member.key, *definition, resolver))
+      ok = false;
+  }
+
+  if (strip_declarations) {
+    std::vector<std::string> declarations;
+    for (const auto &member : root) {
+      const auto *definition = member.val.as_table();
+      if (definition != nullptr && is_declaration_definition(*definition))
+        declarations.push_back(member.key);
+    }
+
+    for (const auto &name : declarations)
+      root.erase(name);
+  }
+
+  return ok;
+}
+
+// Merges one import's declarations into `fields`. Full imports take every
+// public top-level field; selective imports take exactly the named fields,
+// aliases, and enums, which must exist and be public.
 std::expected<void, diagnostics>
 merge_import(table &fields, const table &target,
              const detail::schema_import &import) {
@@ -81,7 +371,7 @@ merge_import(table &fields, const table &target,
     if (fields.get(member.key) != nullptr) {
       auto error = make_error(
           diag_code::invalid_schema, import.span,
-          "import of '" + import.path + "' provides field '" + member.key +
+          "import of '" + import.path + "' provides '" + member.key +
               "', which is already declared");
       error = std::move(error).with_note(key_span_of(fields, member.key),
                                          "already declared here");
@@ -111,13 +401,14 @@ merge_import(table &fields, const table &target,
     if (definition == nullptr) {
       return std::unexpected(diagnostics{make_error(
           diag_code::invalid_schema, name_span,
-          "import of '" + import.path + "' has no field '" + name + "'")});
+          "import of '" + import.path + "' has no field, alias, or enum '" +
+              name + "'")});
     }
     if (!is_public_field(*definition)) {
       return std::unexpected(diagnostics{make_error(
           diag_code::invalid_schema, name_span,
-          "field '" + name + "' is private in '" + import.path +
-              "'; mark it 'pub' to import it")});
+          "field, alias, or enum '" + name + "' is private in '" +
+              import.path + "'; mark it 'pub' to import it")});
     }
     for (const auto &entry : target) {
       if (entry.key == name) {
@@ -198,6 +489,16 @@ std::expected<void, diagnostics> resolve_schema_imports(
     active.pop_back();
     if (!resolved)
       return std::unexpected(std::move(resolved.error()));
+
+    // Expand this file's own aliases/enums before exporting declarations, so
+    // a public field that uses a private alias travels fully resolved. Keep
+    // the declaration entries themselves for the importer.
+    diagnostics expand_errors;
+    if (!expand_schema_declarations(*target_fields, expand_errors, false)) {
+      for (auto &error : expand_errors)
+        error = std::move(error).with_note(import.path_span, "imported here");
+      return std::unexpected(std::move(expand_errors));
+    }
 
     if (auto merged = merge_import(fields, *target_fields, import); !merged)
       return std::unexpected(std::move(merged.error()));
@@ -327,7 +628,8 @@ std::optional<std::string> check_scalar_shape(const value &v,
            ", found " + std::string(type_name(v.kind()));
   }
 
-  if (field.type == schema_type::string) {
+  if (field.type == schema_type::string ||
+      field.type == schema_type::timestamp) {
     const auto length = static_cast<std::int64_t>(v.as_string()->size());
 
     if (field.min_length && length < *field.min_length)
@@ -337,6 +639,10 @@ std::optional<std::string> check_scalar_shape(const value &v,
     if (field.max_length && length > *field.max_length)
       return "is longer than maximum length " +
              std::to_string(*field.max_length);
+
+    if (field.type == schema_type::timestamp &&
+        !detail::is_valid_timestamp(*v.as_string()))
+      return "is not a valid RFC 3339 timestamp";
   }
 
   if (field.type == schema_type::number)
@@ -589,10 +895,12 @@ build_field(std::string name, source_span span, const table &definition,
       read_constraint_int(definition, "max_items", field.name, errors);
 
   if ((field.min_length || field.max_length) &&
-      field.type != schema_type::string) {
+      field.type != schema_type::string &&
+      field.type != schema_type::timestamp) {
     invalid(errors, span,
             field_label(field.name) +
-                " 'min_length' and 'max_length' are only valid for strings");
+                " 'min_length' and 'max_length' are only valid for strings "
+                "and timestamps");
   }
 
   if ((field.min_items || field.max_items) &&
@@ -657,6 +965,11 @@ build_field(std::string name, source_span span, const table &definition,
         invalid(errors, of->span(),
                 field_label(field.name) + " 'of' must be a type string");
       } else {
+        // `of` accepts builtin type names only. Aliases and enums are
+        // deliberately expanded at the field's own type, not inside list
+        // element strings; a custom name here is the same error as any
+        // other unknown list type. Use a nested `fields` block for table
+        // elements, or a top-level field whose `type` is the alias.
         const auto element_type = parse_schema_type(*element_name);
         if (!element_type) {
           invalid(errors, of->span(),
@@ -688,14 +1001,16 @@ build_field(std::string name, source_span span, const table &definition,
       invalid(errors, fields->span(),
               field_label(field.name) + " 'fields' must be a table");
     }
-  } else if (field.type == schema_type::table) {
+  } else if (field.type == schema_type::table && !field.allow_unknown) {
     invalid(errors, span,
-            field_label(field.name) + " table fields require nested fields");
+            field_label(field.name) + " table fields require nested fields "
+                                      "or 'allow_unknown'");
   } else if (field.type == schema_type::list &&
-             field.element_type == schema_type::table) {
+             field.element_type == schema_type::table &&
+             !field.allow_unknown) {
     invalid(errors, span,
             field_label(field.name) +
-                " lists of tables require nested fields");
+                " lists of tables require nested fields or 'allow_unknown'");
   }
 
   if (!field.one_of.empty()) {
@@ -787,6 +1102,8 @@ std::string_view schema_type_name(schema_type type) noexcept {
     return "table";
   case schema_type::any:
     return "any";
+  case schema_type::timestamp:
+    return "timestamp";
   }
 
   return "unknown";
@@ -818,6 +1135,9 @@ parse_schema_type(std::string_view name) noexcept {
   if (name == "any")
     return schema_type::any;
 
+  if (name == "timestamp")
+    return schema_type::timestamp;
+
   return std::nullopt;
 }
 
@@ -837,6 +1157,8 @@ bool matches(schema_type schema, value_type value) noexcept {
     return value == value_type::list;
   case schema_type::table:
     return value == value_type::table;
+  case schema_type::timestamp:
+    return value == value_type::string;
   case schema_type::any:
     return true;
   }
@@ -874,6 +1196,11 @@ std::expected<schema, diagnostics> parse_schema_tokens(source_map &map,
     return std::unexpected(std::move(resolved.error()));
 
   strip_pub_markers(*fields);
+
+  diagnostics expand_errors;
+  if (!expand_schema_declarations(*fields, expand_errors, true))
+    return std::unexpected(std::move(expand_errors));
+
   return finish_schema(parsed->root, {});
 }
 

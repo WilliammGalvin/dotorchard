@@ -60,6 +60,11 @@ when given `-` instead of a path. Add `--check` to check the document
 without printing it. See [examples](examples/README.md) for each way to
 load a document.
 
+For everyday use, install the `orchard` CLI (`cmake --install build`)
+and validate with `orchard validate <file.orchard>` (documents and
+`*.schema.orchard` schemas alike, silent on success) or generate headers
+with `orchard gen`.
+
 ## Use in C++
 
 Add the checkout with `add_subdirectory(dotorchard)`, or install it with
@@ -143,7 +148,10 @@ See [`table_reader`](include/orchard/dot/model/convert.hpp) for an example and
 - A schema declares fields flat at the top level. Use
   `name: type;` for a required field, `name: type?;` for an optional one,
   or put a constraint block after the type. Types are `string`, `int`,
-  `float`, `bool`, `list`, `table`, `number` (integer or float), and `any`.
+  `float`, `bool`, `list`, `table`, `number` (integer or float), `any`, and
+  `timestamp` (an RFC 3339 date-time string such as
+  `"2026-01-02T03:04:05Z"`; non-strings fail with `type_mismatch`, bad
+  shapes with `invalid_timestamp`).
 - Declare nested fields inside the table's constraint block. A list of
   tables uses `of = "table";` with the item fields in the same block.
 - Share declarations with `@import`: mark reusable top-level fields `pub`
@@ -211,7 +219,9 @@ The lexer and parser retain byte spans into the source text. The validator
 uses those spans to point to a bad value or an unknown key without searching
 the file again. Tables preserve insertion order for serialization, while
 loaded documents provide a sorted view for traversal. The generator is a
-separate build-time tool; applications link only the library.
+separate build-time tool; applications link only the library. A
+dependency-free language server (`orchard-dot-lsp`, in `tools/lsp`) serves
+live diagnostics to the VSCode and Neovim clients in `editors/`.
 
 [Compatibility policy](COMPATIBILITY.md) · [Release history](CHANGELOG.md) ·
 [MIT license](LICENSE)

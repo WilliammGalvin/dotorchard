@@ -1,0 +1,51 @@
+# One deployable service. Shared shape comes from `common` via a selective
+# import; only the listed public fields land in this schema.
+
+@import { address, tls, retries, labels, port } from "common.schema.orchard";
+
+name: string {
+  min_length = 1;
+}
+
+image: string;
+
+# `port` is the shared `@type` alias: same 1..65535 range without repeating
+# the constraint block.
+proxy_port: port?;
+
+replicas: int? {
+  min = 1;
+  max = 64;
+  default = 2;
+}
+
+region: string {
+  one_of = ["us-east", "us-west", "eu-central"];
+}
+
+deployed_at: timestamp?;
+
+env: table? {
+  allow_unknown = true;
+}
+
+routes: list? {
+  of = "table";
+  min_items = 1;
+
+  path: string;
+  backend_port: int {
+    min = 1;
+    max = 65535;
+  }
+}
+
+health: table? {
+  path: string? {
+    default = "/healthz";
+  }
+  interval_secs: int? {
+    min = 1;
+    default = 30;
+  }
+}

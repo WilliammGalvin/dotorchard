@@ -116,6 +116,8 @@ enum class diag_code : std::uint16_t {
   directive_in_schema,
   /// \brief Schema `@import` statements form a cycle.
   import_cycle,
+  /// \brief A string value is not a valid RFC 3339 timestamp.
+  invalid_timestamp,
 };
 
 /// \brief Follow-up context attached to a `diagnostic`.

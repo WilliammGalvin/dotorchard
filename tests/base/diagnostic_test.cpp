@@ -43,3 +43,8 @@ TEST(DiagnosticTest, WarningRendersWithoutCountingAsError) {
   EXPECT_NE(text.find("[redundant_directive]"), std::string::npos);
   EXPECT_NE(text.find("^"), std::string::npos);
 }
+
+TEST(DiagnosticTest, NamesInvalidTimestampCode) {
+  EXPECT_EQ(code_name(diag_code::invalid_timestamp), "invalid_timestamp");
+  EXPECT_EQ(default_message(diag_code::invalid_timestamp), "invalid timestamp");
+}

@@ -160,7 +160,9 @@ name: int?;
 )");
 
   ASSERT_FALSE(s.has_value());
-  EXPECT_EQ(s.error().front().code, diag_code::duplicate_key);
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("already declared"),
+            std::string::npos);
 }
 
 TEST(SchemaTest, RejectsDeclMissingTerminator) {
@@ -425,4 +427,298 @@ TEST(SchemaTest, ImportMayFollowFields) {
   // Parsing accepts a trailing import; resolution fails on the missing file.
   ASSERT_FALSE(s.has_value());
   ASSERT_FALSE(s.error().empty());
+}
+
+TEST(SchemaTest, AllowsOpenTableWithoutNestedFields) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+env: table? {
+  allow_unknown = true;
+}
+)");
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  ASSERT_NE(s->find("env"), nullptr);
+  EXPECT_TRUE(s->find("env")->allow_unknown);
+}
+
+TEST(SchemaTest, AllowsOpenListOfTablesWithoutNestedFields) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+tags: list? {
+  of = "table";
+  allow_unknown = true;
+}
+)");
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+}
+
+TEST(SchemaTest, ParsesTimestampFields) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+when: timestamp;
+stamp: timestamp?;
+)");
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  const auto *when = s->find("when");
+  ASSERT_NE(when, nullptr);
+  EXPECT_EQ(when->type, schema_type::timestamp);
+  EXPECT_TRUE(when->required);
+
+  const auto *stamp = s->find("stamp");
+  ASSERT_NE(stamp, nullptr);
+  EXPECT_EQ(stamp->type, schema_type::timestamp);
+  EXPECT_FALSE(stamp->required);
+}
+
+TEST(SchemaTest, AcceptsTimestampDefaultAndLengthLimits) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+when: timestamp? {
+  default = "2026-12-06T13:00:00Z";
+  min_length = 20;
+  max_length = 30;
+}
+)");
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  const auto *when = s->find("when");
+  ASSERT_NE(when, nullptr);
+  ASSERT_TRUE(when->default_value.has_value());
+  EXPECT_EQ(*when->default_value->as_string(), "2026-12-06T13:00:00Z");
+  ASSERT_TRUE(when->min_length.has_value());
+  EXPECT_EQ(*when->min_length, 20);
+  ASSERT_TRUE(when->max_length.has_value());
+  EXPECT_EQ(*when->max_length, 30);
+}
+
+TEST(SchemaTest, RejectsBadTimestampDefault) {
+  for (const char *def : {"default = 1;", "default = \"not-a-timestamp\";"}) {
+    source_map map;
+    auto s = parse_schema(
+        map, "<schema>",
+        std::string("when: timestamp? {\n  ") + def + "\n}");
+    ASSERT_FALSE(s.has_value()) << def;
+    EXPECT_EQ(s.error().front().code, diag_code::invalid_schema) << def;
+    EXPECT_NE(s.error().front().message.find("default"), std::string::npos)
+        << def;
+  }
+}
+
+TEST(SchemaTest, RejectsMinMaxOnTimestamp) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+when: timestamp? {
+  min = 0;
+}
+)");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("'min' and 'max'"),
+            std::string::npos);
+}
+
+TEST(SchemaTest, AllowsTimestampOneOf) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+when: timestamp? {
+  one_of = ["2026-12-06T13:00:00Z", "2026-12-07T13:00:00Z"];
+}
+)");
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  ASSERT_NE(s->find("when"), nullptr);
+  EXPECT_EQ(s->find("when")->one_of.size(), 2u);
+}
+
+TEST(SchemaTest, ParsesAliasesAndEnums) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+pub @type port int {
+  min = 1;
+  max = 65535;
+}
+
+@type backend_port port {
+  max = 9000;
+}
+
+pub @enum region { us_east, us_west, eu_central };
+
+proxy: port?;
+backend: backend_port;
+home: region? {
+  default = "us_west";
+}
+)");
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  EXPECT_EQ(s->find("port"), nullptr);
+  EXPECT_EQ(s->find("backend_port"), nullptr);
+  EXPECT_EQ(s->find("region"), nullptr);
+
+  const auto *proxy = s->find("proxy");
+  ASSERT_NE(proxy, nullptr);
+  EXPECT_EQ(proxy->type, schema_type::integer);
+  ASSERT_TRUE(proxy->min.has_value());
+  ASSERT_TRUE(proxy->max.has_value());
+  EXPECT_EQ(*proxy->min->as_int(), 1);
+  EXPECT_EQ(*proxy->max->as_int(), 65535);
+
+  const auto *backend = s->find("backend");
+  ASSERT_NE(backend, nullptr);
+  EXPECT_EQ(backend->type, schema_type::integer);
+  ASSERT_TRUE(backend->min.has_value());
+  ASSERT_TRUE(backend->max.has_value());
+  EXPECT_EQ(*backend->min->as_int(), 1);
+  EXPECT_EQ(*backend->max->as_int(), 9000);
+
+  const auto *home = s->find("home");
+  ASSERT_NE(home, nullptr);
+  EXPECT_EQ(home->type, schema_type::string);
+  ASSERT_EQ(home->one_of.size(), 3u);
+  ASSERT_TRUE(home->default_value.has_value());
+  EXPECT_EQ(*home->default_value->as_string(), "us_west");
+}
+
+TEST(SchemaTest, RejectsNestedAliasesEnumsAndPub) {
+  for (const char *text : {R"(target: table { @type port int; })",
+                           R"(target: table { @enum region { a }; })",
+                           R"(target: table { @type port int { fields { a: string; } } })",
+                           R"(target: table { pub @type port int; })",
+                           R"(target: table { pub @enum region { a }; })"}) {
+    source_map map;
+    auto s = parse_schema(map, "<schema>", text);
+    ASSERT_FALSE(s.has_value()) << text;
+    ASSERT_FALSE(s.error().empty()) << text;
+    EXPECT_EQ(s.error().front().code, diag_code::invalid_schema) << text;
+  }
+}
+
+TEST(SchemaTest, RejectsOptionalAliasDeclaration) {
+  for (const char *text : {"@type port? int;", "@type port int?;"}) {
+    source_map map;
+    auto s = parse_schema(map, "<schema>", text);
+    ASSERT_FALSE(s.has_value()) << text;
+    EXPECT_EQ(s.error().front().code, diag_code::invalid_schema) << text;
+    EXPECT_NE(s.error().front().message.find("optional"), std::string::npos)
+        << text;
+  }
+}
+
+TEST(SchemaTest, RejectsEmptyEnum) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", "@enum region { };");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("at least one member"),
+            std::string::npos);
+}
+
+TEST(SchemaTest, RejectsBadEnumMembers) {
+  for (const char *text : {"@enum region { true };",
+                           "@enum region { 1 };",
+                           "@enum region { a, false };"}) {
+    source_map map;
+    auto s = parse_schema(map, "<schema>", text);
+    ASSERT_FALSE(s.has_value()) << text;
+    EXPECT_EQ(s.error().front().code, diag_code::invalid_schema) << text;
+  }
+}
+
+TEST(SchemaTest, RejectsBuiltinTypeShadowing) {
+  for (const char *text : {"@type string int;", "@type int string;",
+                           "@enum bool { a };"}) {
+    source_map map;
+    auto s = parse_schema(map, "<schema>", text);
+    ASSERT_FALSE(s.has_value()) << text;
+    EXPECT_EQ(s.error().front().code, diag_code::invalid_schema) << text;
+    EXPECT_NE(s.error().front().message.find("builtin"), std::string::npos)
+        << text;
+  }
+}
+
+TEST(SchemaTest, RejectsDuplicateDeclarations) {
+  for (const char *text : {
+           "@type x int;\n@type x string;\n",
+           "@type x int;\n@enum x { a };\n",
+           "@type x int;\nx: string;\n",
+           "@enum x { a };\nx: string;\n",
+       }) {
+    source_map map;
+    auto s = parse_schema(map, "<schema>", text);
+    ASSERT_FALSE(s.has_value()) << text;
+    EXPECT_EQ(s.error().front().code, diag_code::invalid_schema) << text;
+    EXPECT_NE(s.error().front().message.find("already declared"),
+              std::string::npos)
+        << text;
+  }
+}
+
+TEST(SchemaTest, RejectsAliasCyclesIncludingSelf) {
+  for (const char *text : {
+           "@type a b;\n@type b a;\n",
+           "@type self self;\n",
+           "@type a b;\n@type b c;\n@type c a;\n",
+       }) {
+    source_map map;
+    auto s = parse_schema(map, "<schema>", text);
+    ASSERT_FALSE(s.has_value()) << text;
+    ASSERT_FALSE(s.error().empty()) << text;
+    EXPECT_EQ(s.error().front().code, diag_code::invalid_schema) << text;
+    EXPECT_NE(s.error().front().message.find("cycle"), std::string::npos)
+        << text;
+  }
+}
+
+TEST(SchemaTest, RejectsUnknownAliasBaseType) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", "@type port wat;");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("unknown type"), std::string::npos);
+  EXPECT_NE(s.error().front().message.find("wat"), std::string::npos);
+}
+
+TEST(SchemaTest, RejectsEnumWithExplicitOneOf) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+@enum region { us_east, us_west }
+home: region {
+  one_of = ["us_east"];
+}
+)");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("cannot combine"),
+            std::string::npos);
+}
+
+TEST(SchemaTest, RejectsPubImport) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>",
+                        "pub @import \"other.schema.orchard\";");
+
+  ASSERT_FALSE(s.has_value());
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("file-local"), std::string::npos);
+}
+
+TEST(SchemaTest, RejectsTypeAndEnumDirectivesInDocuments) {
+  for (const char *text : {"@type port int;\nname = \"x\";",
+                           "@enum region { us_east };\nname = \"x\";"}) {
+    source_map map;
+    auto doc = parse_string(map, "<doc>", text);
+    ASSERT_FALSE(doc.has_value()) << text;
+    EXPECT_EQ(doc.error().code, diag_code::unresolved_directive) << text;
+    EXPECT_NE(doc.error().message.find("schema files"), std::string::npos)
+        << text;
+  }
 }

@@ -68,6 +68,8 @@ std::string_view code_name(diag_code code) noexcept {
     return "directive_in_schema";
   case diag_code::import_cycle:
     return "import_cycle";
+  case diag_code::invalid_timestamp:
+    return "invalid_timestamp";
   }
 
   return "unknown";
@@ -136,6 +138,8 @@ std::string_view default_message(diag_code code) noexcept {
     return "schema files never take directives";
   case diag_code::import_cycle:
     return "cyclic schema import";
+  case diag_code::invalid_timestamp:
+    return "invalid timestamp";
   }
 
   return "error";

@@ -1,0 +1,18 @@
+@schema "schemas/fleet.schema.orchard"
+
+name = "edge-prod";
+environment = "production";
+failover_region = "us_west";
+
+retries = 5;
+labels = ["managed-by-harbor"];
+
+services = [
+  { name = "auth"; config = "services/auth.orchard"; },
+  { name = "api"; config = "services/api.orchard"; },
+];
+
+alerts {
+  pagerduty = "key-123";
+  slack = "#harbor-alerts";
+}

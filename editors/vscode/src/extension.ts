@@ -3,11 +3,21 @@ import {
   LanguageClient,
   LanguageClientOptions,
   ServerOptions,
+  State,
   TransportKind,
 } from 'vscode-languageclient/node';
 
 let client: LanguageClient | undefined;
 let spawnWarningShown = false;
+
+function stopClient(): Thenable<void> | undefined {
+  // Stopping a client that never finished starting rejects; only stop a
+  // running client and let a failed start clean up after itself.
+  if (!client || client.state !== State.Running) {
+    return undefined;
+  }
+  return client.stop();
+}
 
 function showSpawnWarningOnce(serverPath: string): void {
   if (spawnWarningShown) {
@@ -45,15 +55,12 @@ export function activate(context: vscode.ExtensionContext): void {
   client = new LanguageClient('orchard-dot', 'dot.orchard', serverOptions, clientOptions);
   context.subscriptions.push({
     dispose: () => {
-      void client?.stop();
+      void stopClient();
     },
   });
   client.start().catch(() => showSpawnWarningOnce(serverPath));
 }
 
 export function deactivate(): Thenable<void> | undefined {
-  if (!client) {
-    return undefined;
-  }
-  return client.stop();
+  return stopClient();
 }

@@ -1,10 +1,11 @@
 #pragma once
 
 // Internal: parses schema-declaration syntax (flat `name: type` fields with
-// `?` for optional, top-level `pub` markers, and `@import` statements) into
-// the document value shape consumed by the schema builder, plus the list of
-// imports for the resolver. This header lives under src/ and is never
-// installed; do not include it from public headers.
+// `?` for optional, top-level `pub` markers, `@type` aliases, `@enum`
+// declarations, and `@import` statements) into the document value shape
+// consumed by the schema builder, plus the list of imports for the resolver.
+// This header lives under src/ and is never installed; do not include it
+// from public headers.
 
 #include <expected>
 #include <orchard/dot/base/diagnostic.hpp>
@@ -13,15 +14,28 @@
 #include <orchard/dot/syntax/lexer.hpp>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace orchard::dot::detail {
+
+/// \brief Internal marker key for an `@type` alias declaration.
+///
+/// The value is a `true` bool in the declaration's definition table. A
+/// source-level identifier can never spell it (`$` is not an identifier
+/// character), so it cannot collide with a user key.
+inline constexpr std::string_view schema_alias_marker = "$alias";
+
+/// \brief Internal marker key for an `@enum` declaration.
+///
+/// Counterpart to `schema_alias_marker`.
+inline constexpr std::string_view schema_enum_marker = "$enum";
 
 /// \brief One `@import` statement in a schema file.
 ///
 /// An empty `names` list is a full import (`@import "path";`); otherwise it
 /// is a selective import (`@import { a, b } from "path";`), where every name
-/// must be a public top-level field of the target schema.
+/// must be a public top-level field, alias, or enum of the target schema.
 struct schema_import {
   /// \brief Decoded schema path (resolved relative to the importing file).
   std::string path;
@@ -37,10 +51,13 @@ struct schema_import {
 
 /// \brief A parsed schema file: raw top-level members plus its imports.
 ///
-/// The root value holds field definitions and file-level constraints
-/// (`allow_unknown`) directly — there is no `fields` wrapper. `pub`
-/// markers survive as `"pub" = true` entries in top-level definitions;
-/// the resolver strips them after merging.
+/// The root value holds field definitions, alias (`@type`) and enum
+/// (`@enum`) declarations, and file-level constraints (`allow_unknown`)
+/// directly — there is no `fields` wrapper. Alias and enum declarations
+/// carry the internal `schema_alias_marker` / `schema_enum_marker` flags;
+/// `pub` markers survive as `"pub" = true` entries in top-level
+/// definitions. The resolver expands aliases/enums and strips markers after
+/// merging.
 struct parsed_schema {
   /// \brief Table of top-level members (field definitions + constraints).
   value root;

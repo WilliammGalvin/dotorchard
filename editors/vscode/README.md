@@ -16,6 +16,10 @@ put it on your `PATH`, or point the `orchardDotLsp.serverPath` setting at it:
 
 To see the LSP traffic, set `orchardDotLsp.trace` to `messages` or `verbose`.
 
+Works in Restricted Mode (single-file windows without a workspace folder):
+the extension declares `untrustedWorkspaces` support, so highlighting and
+diagnostics stay on everywhere.
+
 ## Features
 
 - TextMate grammar (`source.orchard`) for comments, directives, strings,

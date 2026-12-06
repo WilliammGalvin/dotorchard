@@ -30,3 +30,31 @@ if(TARGET orchard_dot_example)
   set_tests_properties(orchard_dot_cli_failure PROPERTIES
     WILL_FAIL TRUE)
 endif()
+
+if(TARGET orchard)
+  add_test(NAME orchard_cli_validate_document
+    COMMAND $<TARGET_FILE:orchard> validate
+            ${PROJECT_SOURCE_DIR}/examples/harbor/fleet.orchard)
+
+  add_test(NAME orchard_cli_validate_schema
+    COMMAND $<TARGET_FILE:orchard> validate
+            ${PROJECT_SOURCE_DIR}/examples/harbor/schemas/service.schema.orchard)
+
+  add_test(NAME orchard_cli_validate_failure
+    COMMAND $<TARGET_FILE:orchard> validate
+            ${CMAKE_CURRENT_SOURCE_DIR}/invalid_document.orchard)
+  set_tests_properties(orchard_cli_validate_failure PROPERTIES
+    WILL_FAIL TRUE)
+
+  add_test(NAME orchard_cli_validate_bad_schema
+    COMMAND $<TARGET_FILE:orchard> validate
+            ${CMAKE_CURRENT_SOURCE_DIR}/invalid_schema.orchard)
+  set_tests_properties(orchard_cli_validate_bad_schema PROPERTIES
+    WILL_FAIL TRUE)
+
+  add_test(NAME orchard_cli_gen_smoke
+    COMMAND $<TARGET_FILE:orchard> gen --name project
+            ${PROJECT_SOURCE_DIR}/tests/schema/project.schema.orchard)
+  set_tests_properties(orchard_cli_gen_smoke PROPERTIES
+    PASS_REGULAR_EXPRESSION "struct project")
+endif()

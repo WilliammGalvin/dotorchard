@@ -226,4 +226,165 @@ TEST_F(ImportTest, DocumentSideImportIsRejected) {
             std::string::npos);
 }
 
+TEST_F(ImportTest, DocumentSideTypeAndEnumAreRejected) {
+  for (const char *text : {"@type port int;\nname = \"x\";",
+                           "@enum region { us_east };\nname = \"x\";"}) {
+    write("doc.orchard", text);
+
+    source_map map;
+    auto doc = load(map, dir / "doc.orchard");
+    ASSERT_FALSE(doc.has_value()) << text;
+    ASSERT_FALSE(doc.error().empty()) << text;
+    EXPECT_EQ(doc.error().front().code, diag_code::unresolved_directive)
+        << text;
+    EXPECT_NE(doc.error().front().message.find("schema files"),
+              std::string::npos)
+        << text;
+  }
+}
+
+TEST_F(ImportTest, FullImportBringsPublicAliasesAndEnums) {
+  write("common.schema.orchard", R"(
+pub @type port int {
+  min = 1;
+  max = 65535;
+}
+pub @enum region { us_east, us_west };
+
+@type private_alias int;
+)");
+  write("main.schema.orchard", R"(
+@import "common.schema.orchard";
+proxy: port?;
+home: region?;
+)");
+
+  source_map map;
+  auto s = load_schema(map, dir / "main.schema.orchard");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  EXPECT_EQ(s->find("port"), nullptr);
+  EXPECT_EQ(s->find("region"), nullptr);
+
+  const auto *proxy = s->find("proxy");
+  ASSERT_NE(proxy, nullptr);
+  EXPECT_EQ(proxy->type, schema_type::integer);
+  ASSERT_TRUE(proxy->max.has_value());
+  EXPECT_EQ(*proxy->max->as_int(), 65535);
+
+  const auto *home = s->find("home");
+  ASSERT_NE(home, nullptr);
+  EXPECT_EQ(home->type, schema_type::string);
+  EXPECT_EQ(home->one_of.size(), 2u);
+}
+
+TEST_F(ImportTest, SelectiveImportBringsAliasAndEnum) {
+  write("common.schema.orchard", R"(
+pub @type port int { min = 1; max = 65535; }
+pub @enum region { us_east, us_west };
+pub name: string;
+)");
+  write("main.schema.orchard", R"(
+@import { port, region } from "common.schema.orchard";
+proxy: port?;
+home: region?;
+)");
+
+  source_map map;
+  auto s = load_schema(map, dir / "main.schema.orchard");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  ASSERT_NE(s->find("proxy"), nullptr);
+  EXPECT_EQ(s->find("proxy")->type, schema_type::integer);
+  ASSERT_NE(s->find("home"), nullptr);
+  EXPECT_EQ(s->find("home")->type, schema_type::string);
+  EXPECT_EQ(s->find("name"), nullptr);
+}
+
+TEST_F(ImportTest, TransitiveImportsBringAliasesAndEnums) {
+  write("c.schema.orchard", R"(
+pub @type port int { min = 1; max = 65535; }
+pub @enum region { us_east, us_west };
+)");
+  write("b.schema.orchard", R"(
+@import "c.schema.orchard";
+pub endpoint: table {
+  host: string;
+  port: port;
+}
+)");
+  write("a.schema.orchard", R"(
+@import "b.schema.orchard";
+proxy: port?;
+home: region?;
+)");
+
+  source_map map;
+  auto s = load_schema(map, dir / "a.schema.orchard");
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+
+  ASSERT_NE(s->find("endpoint"), nullptr);
+  ASSERT_NE(s->find("proxy"), nullptr);
+  EXPECT_EQ(s->find("proxy")->type, schema_type::integer);
+  ASSERT_NE(s->find("home"), nullptr);
+  EXPECT_EQ(s->find("home")->type, schema_type::string);
+
+  auto endpoint = parse_string(map, "<doc>",
+                               R"(endpoint { host = "db"; port = 5432; })");
+  ASSERT_TRUE(endpoint.has_value()) << render(endpoint.error(), map);
+  EXPECT_TRUE(validate(*endpoint, *s).empty());
+}
+
+TEST_F(ImportTest, ConflictBetweenAliasAndFieldFails) {
+  write("common.schema.orchard", "pub @type shared int;\n");
+  write("main.schema.orchard",
+        "@import \"common.schema.orchard\";\nshared: string;\n");
+
+  source_map map;
+  auto s = load_schema(map, dir / "main.schema.orchard");
+  ASSERT_FALSE(s.has_value());
+  ASSERT_FALSE(s.error().empty());
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("already declared"),
+            std::string::npos);
+  ASSERT_FALSE(s.error().front().notes.empty());
+  EXPECT_NE(s.error().front().notes.front().message.find("already declared"),
+            std::string::npos);
+}
+
+TEST_F(ImportTest, UnknownSelectiveImportMentionsDeclarationKinds) {
+  write("common.schema.orchard", "pub name: string;\n");
+  write("main.schema.orchard",
+        "@import { nope } from \"common.schema.orchard\";\n");
+
+  source_map map;
+  auto s = load_schema(map, dir / "main.schema.orchard");
+  ASSERT_FALSE(s.has_value());
+  ASSERT_FALSE(s.error().empty());
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("field, alias, or enum"),
+            std::string::npos);
+}
+
+TEST_F(ImportTest, SelectiveImportOfPrivateAliasAndEnumFails) {
+  write("common.schema.orchard", R"(
+@type hidden_port int;
+@enum hidden_region { a, b };
+)");
+
+  for (const char *name : {"hidden_port", "hidden_region"}) {
+    write("main.schema.orchard",
+          std::string("@import { ") + name + " } from "
+          "\"common.schema.orchard\";\n");
+
+    source_map map;
+    auto s = load_schema(map, dir / "main.schema.orchard");
+    ASSERT_FALSE(s.has_value()) << name;
+    ASSERT_FALSE(s.error().empty()) << name;
+    EXPECT_EQ(s.error().front().code, diag_code::invalid_schema) << name;
+    EXPECT_NE(s.error().front().message.find("private"), std::string::npos)
+        << name;
+  }
+}
+
 } // namespace
