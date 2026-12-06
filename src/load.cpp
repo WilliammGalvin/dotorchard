@@ -25,7 +25,7 @@ std::expected<value, diagnostic> parse_string(source_map &map, std::string name,
 
 std::expected<value, diagnostic> load_path(source_map &map,
                                            const file_path &path) {
-  if (path.extension() != ".orchard")
+  if (!is_orchard_path(path))
     return std::unexpected(make_io_error(path, io_error::not_orchard_file));
 
   auto id = map.add_file(path);

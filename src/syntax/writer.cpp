@@ -272,4 +272,52 @@ std::expected<std::string, diagnostic> write(const value &root,
   return writer(opts).run(root);
 }
 
+namespace {
+
+void append_quoted(std::string &out, std::string_view path) {
+  out += '"';
+  for (char c : path) {
+    if (c == '"' || c == '\\')
+      out += '\\';
+    out += c;
+  }
+  out += '"';
+}
+
+std::string directive_prefix(const schema_directive &directive) {
+  switch (directive.kind) {
+  case schema_directive_kind::none:
+    return {};
+  case schema_directive_kind::schema_path: {
+    std::string out = "@schema ";
+    append_quoted(out, directive.path);
+    return out;
+  }
+  case schema_directive_kind::no_schema:
+    return "@no-schema";
+  case schema_directive_kind::contained:
+    return "@contained";
+  case schema_directive_kind::custom:
+    return "@" + directive.tag;
+  }
+
+  return {};
+}
+
+} // namespace
+
+std::expected<std::string, diagnostic>
+write_document(const schema_directive &directive, const value &root,
+               const write_options &opts) {
+  auto body = write(root, opts);
+  if (!body)
+    return std::unexpected(std::move(body.error()));
+
+  const std::string prefix = directive_prefix(directive);
+  if (prefix.empty())
+    return body;
+
+  return prefix + "\n\n" + *body;
+}
+
 } // namespace orchard::dot

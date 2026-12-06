@@ -53,10 +53,10 @@ public:
   /// \throws std::length_error When `text` exceeds 4 GiB.
   source_file(std::string name, std::string text);
 
-  source_file(const source_file &) = delete;
-  source_file &operator=(const source_file &) = delete;
-  source_file(source_file &&) = delete;
-  source_file &operator=(source_file &&) = delete;
+  source_file(const source_file&) = delete;
+  source_file& operator=(const source_file&) = delete;
+  source_file(source_file&&) = delete;
+  source_file& operator=(source_file&&) = delete;
 
   /// \brief Returns the display name given at construction.
   [[nodiscard]] std::string_view name() const noexcept { return _name; }
@@ -86,7 +86,8 @@ public:
   /// \returns The line contents, or empty when `line` is 0 or past the end.
   [[nodiscard]] std::string_view line_text(std::uint32_t line) const noexcept;
 
-  /// \brief Returns the half-open byte range `[begin, end)`, clamped to the file.
+  /// \brief Returns the half-open byte range `[begin, end)`, clamped to the
+  /// file.
   ///
   /// \param begin Start offset; clamped to the file size.
   /// \param end End offset; clamped to `[begin, size]`.
@@ -133,14 +134,14 @@ public:
   /// \param path File to read with `read_text_file()`.
   /// \returns The new `file_id`, or the underlying `io_error` on failure.
   [[nodiscard]] std::expected<file_id, io_error>
-  add_file(const file_path &path);
+  add_file(const file_path& path);
 
   /// \brief Returns the file previously stored under `id`.
   ///
   /// \param id Id returned by `add()` / `add_file()`.
   /// \pre `id < size()`. Passing an unknown id is undefined behaviour
   ///   (`std::deque::at` throws `std::out_of_range` in practice).
-  [[nodiscard]] const source_file &get(file_id id) const {
+  [[nodiscard]] const source_file& get(file_id id) const {
     return _files.at(id);
   }
 

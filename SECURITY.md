@@ -1,15 +1,8 @@
 # Security policy
 
-Please report suspected security issues privately through GitHub's security
-advisory feature rather than opening a public issue.
+Report suspected vulnerabilities privately through
+[GitHub Security Advisories](https://github.com/WilliammGalvin/dotorchard/security/advisories/new).
 
-Relevant areas include:
-
-- parser or schema-loader crashes, hangs, or excessive resource use
-- path handling and file-size limits
-- generated-code injection or unsafe identifier handling
-- denial-of-service risks in validation or code generation
-
-The parser rejects documents over 4 GiB and limits nesting depth. Schema
-validation is intended for trusted configuration files, but malformed input
-should fail with diagnostics rather than crash or hang.
+The loader is designed for trusted configuration files. Report crashes,
+hangs, excessive resource use, unsafe path handling, or injection in generated
+code. Include the affected version and enough detail to reproduce the issue.

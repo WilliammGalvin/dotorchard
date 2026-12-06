@@ -1,42 +1,21 @@
 # Compatibility policy
 
-`dot.orchard` 1.0 establishes a stable contract for the file format, schema
-language, public C++ API, and generated code.
-
-## Versioning
-
-The project follows semantic versioning:
-
-- **Major** — breaking changes to the file format, schema language, public API,
-  diagnostics that users are expected to match, or generated-code shape.
-- **Minor** — backward-compatible features.
-- **Patch** — backward-compatible fixes.
-
-## Stable surfaces
-
-The following are stable as of 1.0:
+Since 1.0, breaking changes to any of the following require a major release:
 
 - `.orchard` syntax and value types
-- schema keys and validation semantics
-- public headers under `include/orchard/dot/`
-- `orchard::dot` CMake package and target
-- `orchard-dot-gen` command-line interface
-- generated struct shape and `from_value` / `from_value_all` overloads
-- diagnostic codes exposed through `diag_code`
+- Schema keys and validation behavior
+- Public headers under `include/orchard/dot/`
+- The `orchard-dot` CMake package and `orchard::dot` target
+- The `orchard-dot-gen` command-line interface
+- The shape of generated structs and their `from_value` / `from_value_all`
+  overloads
+- Diagnostic codes exposed through `diag_code`
 
-## Additive changes
+Minor releases may add compatible features such as schema keys, diagnostics,
+CLI flags, and generated helpers. Patch releases make compatible fixes.
 
-New schema keys, new diagnostics, new CLI flags, and new generated helper
-functions may be added in minor releases. Existing documents, schemas, and
-generated headers should continue to compile and behave the same.
+A deprecated API remains available for at least one minor release after a
+compiler warning or changelog notice. Removal requires a major release.
 
-## Deprecation
-
-Deprecated APIs remain available for at least one minor release with a compiler
-warning or release-note notice. Removal requires the next major release.
-
-## Source compatibility
-
-The library supports C++23 compilers on Linux, macOS, and Windows. Platform
-specific implementation details, internal headers, and targets under `tools/`
-other than `orchard-dot-gen` are not part of the public compatibility promise.
+Internal headers, platform-specific implementation details, and internal
+tool targets may change in any release.

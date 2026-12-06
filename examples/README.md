@@ -1,18 +1,23 @@
 # Examples
 
-Each `.orchard` file below demonstrates one schema-inclusion mode. Run any of
-them through the single-path CLI:
+Run from the repository root:
 
 ```sh
-./build/examples/example examples/<file>.orchard
+./build/examples/example examples/cherry.orchard
 ```
 
-| File | Mode | Schema source |
-| --- | --- | --- |
-| `cherry.orchard` | sibling default | `cherry.schema.orchard` next to the document (no directive) |
-| `vehicle.orchard` | `@schema` directive | `schemas/vehicle.schema.orchard`, relative to the document |
-| `notes.orchard` | `@no-schema` | none — loaded without validation |
-| `widget.orchard` | `@contained` | embedded `schema { fields { ... } }` block, stripped before validation |
+Pass `-` instead of a path to read the document from standard input.
 
-With no directive and no sibling `<stem>.schema.orchard`, loading fails closed
-with a `missing_schema` diagnostic.
+| File | Directive | Where the schema comes from |
+| --- | --- | --- |
+| [`cherry.orchard`](cherry.orchard) | None | [`cherry.schema.orchard`](cherry.schema.orchard) in the same directory |
+| [`vehicle.orchard`](vehicle.orchard) | `@schema` | [`schemas/vehicle.schema.orchard`](schemas/vehicle.schema.orchard) |
+| [`widget.orchard`](widget.orchard) | `@contained` | An embedded `schema` block |
+| [`notes.orchard`](notes.orchard) | `@no-schema` | None; parsed without validation |
+
+Custom directive tags (e.g. `@cherry`) need a host-supplied
+`custom_directive_resolver`; the `example` CLI has none, so loading a
+custom-tagged document fails closed with `unresolved_directive`. The CLI
+re-emits the directive when printing, so its output reloads as-is
+(`@contained` excepted: the embedded `schema` block is consumed by loading
+and not retained).

@@ -216,6 +216,83 @@ fields {
   EXPECT_EQ(result->model.version, 3);
 }
 
+TEST_F(PipelineTest, LoadModelStringOverloadWithCustomDirectiveResolver) {
+  source_map map;
+  auto parsed = parse_schema(map, "<cherry-schema>", R"(
+fields {
+  name: string;
+  version: int;
+}
+)");
+  ASSERT_TRUE(parsed.has_value()) << render_all(parsed.error(), map);
+
+  auto result = load_model<model>(
+      map, "<inline>", "@cherry\nname = \"cherry\";\nversion = 3;",
+      [&](std::string_view tag, const file_path &document)
+          -> std::expected<std::optional<schema>, diagnostics> {
+        EXPECT_EQ(tag, "cherry");
+        EXPECT_TRUE(document.empty());
+        return *parsed;
+      });
+  ASSERT_TRUE(result.has_value()) << render_all(result.error(), map);
+  EXPECT_EQ(result->model.name, "cherry");
+  EXPECT_EQ(result->model.version, 3);
+  EXPECT_EQ(result->directive.kind, schema_directive_kind::custom);
+  EXPECT_EQ(result->directive.tag, "cherry");
+}
+
+TEST_F(PipelineTest, LoadModelAllStringOverloadWithCustomDirectiveResolver) {
+  source_map map;
+  auto parsed = parse_schema(map, "<cherry-schema>", R"(
+fields {
+  name: string;
+  version: int;
+}
+)");
+  ASSERT_TRUE(parsed.has_value()) << render_all(parsed.error(), map);
+
+  auto result = load_model_all<orchard::dot::test::all_model>(
+      map, "<inline>", "@cherry\nname = \"cherry\";\nversion = 3;",
+      [&](std::string_view tag, const file_path &)
+          -> std::expected<std::optional<schema>, diagnostics> {
+        if (tag == "cherry")
+          return *parsed;
+
+        return std::nullopt;
+      });
+  ASSERT_TRUE(result.has_value()) << render_all(result.error(), map);
+  EXPECT_EQ(result->model.name, "cherry");
+  EXPECT_EQ(result->model.version, 3);
+}
+
+TEST_F(PipelineTest, LoadModelAllWithCustomDirectiveResolver) {
+  write("doc.orchard", "@cherry\nname = \"cherry\";\nversion = 3;");
+
+  source_map map;
+  auto parsed = parse_schema(map, "<cherry-schema>", R"(
+fields {
+  name: string;
+  version: int;
+}
+)");
+  ASSERT_TRUE(parsed.has_value()) << render_all(parsed.error(), map);
+
+  std::string seen_tag;
+  auto result = load_model_all<orchard::dot::test::all_model>(
+      map, dir / "doc.orchard",
+      [&](std::string_view tag, const file_path &) -> std::optional<schema> {
+        seen_tag = std::string(tag);
+        if (tag == "cherry")
+          return *parsed;
+
+        return std::nullopt;
+      });
+  ASSERT_TRUE(result.has_value()) << render_all(result.error(), map);
+  EXPECT_EQ(seen_tag, "cherry");
+  EXPECT_EQ(result->model.name, "cherry");
+  EXPECT_EQ(result->model.version, 3);
+}
+
 TEST_F(PipelineTest, ContentsReadsInSortedOrder) {
   write("doc.schema.orchard", R"(
 fields {

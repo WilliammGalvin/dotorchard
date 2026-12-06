@@ -391,3 +391,16 @@ fields {
   ASSERT_FALSE(s.has_value());
   EXPECT_NE(s.error().front().message.find("default"), std::string::npos);
 }
+
+TEST(SchemaTest, RejectsDocumentDirectives) {
+  for (const char *directive :
+       {"@no-schema\n", "@contained\n", "@schema \"s.orchard\"\n", "@cherry\n"}) {
+    source_map map;
+    auto s = parse_schema(map, "<schema>",
+                          std::string(directive) + "fields { name: string; }");
+    ASSERT_FALSE(s.has_value()) << directive;
+    ASSERT_FALSE(s.error().empty());
+    EXPECT_EQ(s.error().front().code, diag_code::directive_in_schema)
+        << directive;
+  }
+}

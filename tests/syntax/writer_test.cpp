@@ -2,6 +2,8 @@
 
 #include <limits>
 #include <orchard/dot.hpp>
+#include <orchard/dot/syntax/lexer.hpp>
+#include <orchard/dot/syntax/parser.hpp>
 #include <string>
 #include <utility>
 
@@ -111,4 +113,66 @@ TEST(WriterTest, RejectsNonFiniteFloat) {
   auto text = write(value(std::move(root)));
   ASSERT_FALSE(text.has_value());
   EXPECT_EQ(text.error().code, diag_code::non_finite_float);
+}
+
+TEST(WriterTest, WriteDocumentEmitsSchemaDirective) {
+  table root;
+  root.set("name", "cherry");
+
+  schema_directive directive;
+  directive.kind = schema_directive_kind::schema_path;
+  directive.path = "config.schema.orchard";
+
+  auto text = write_document(directive, value(std::move(root)));
+  ASSERT_TRUE(text.has_value());
+  EXPECT_EQ(*text, "@schema \"config.schema.orchard\"\n\nname = \"cherry\";\n");
+}
+
+TEST(WriterTest, WriteDocumentRoundtripsEveryDirectiveKind) {
+  struct directive_case {
+    schema_directive_kind kind;
+    std::string path;
+    std::string tag;
+  };
+
+  const directive_case cases[] = {
+      {schema_directive_kind::none, {}, {}},
+      {schema_directive_kind::schema_path, "schemas/v.schema.orchard", {}},
+      {schema_directive_kind::no_schema, {}, {}},
+      {schema_directive_kind::contained, {}, {}},
+      {schema_directive_kind::custom, {}, "cherry"},
+  };
+
+  for (const auto &test_case : cases) {
+    table root;
+    root.set("name", "x");
+
+    schema_directive directive;
+    directive.kind = test_case.kind;
+    directive.path = test_case.path;
+    directive.tag = test_case.tag;
+
+    auto text = write_document(directive, value(root));
+    ASSERT_TRUE(text.has_value()) << static_cast<int>(test_case.kind);
+
+    if (test_case.kind == schema_directive_kind::none) {
+      auto plain = write(value(root));
+      ASSERT_TRUE(plain.has_value());
+      EXPECT_EQ(*text, *plain);
+      continue;
+    }
+
+    source_map map;
+    auto id = map.add("<roundtrip>", *text);
+    ASSERT_TRUE(id.has_value());
+    auto tokens = lexer(map.get(*id).text(), *id).lex();
+    ASSERT_TRUE(tokens.has_value()) << *text;
+    auto doc = parse_document(*tokens);
+    ASSERT_TRUE(doc.has_value()) << render(doc.error(), map) << *text;
+
+    EXPECT_EQ(doc->directive.kind, test_case.kind) << *text;
+    EXPECT_EQ(doc->directive.path, test_case.path) << *text;
+    EXPECT_EQ(doc->directive.tag, test_case.tag) << *text;
+    EXPECT_EQ(doc->root, value(root)) << *text;
+  }
 }

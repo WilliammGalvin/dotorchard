@@ -2,433 +2,215 @@
 
 [![CI](https://github.com/WilliammGalvin/dotorchard/actions/workflows/ci.yml/badge.svg)](https://github.com/WilliammGalvin/dotorchard/actions/workflows/ci.yml)
 
-`dot.orchard` is a strict, schema-first data format: a document is only valid
-if a schema declares everything in it. TOML and JSON accept anything
-well-formed; orchard rejects anything undeclared. Unknown keys are errors
-unless the schema opts in with `allow_unknown`, `int` and `float` are distinct
-types, and documents are never silently left unvalidated — loading fails
-closed when no schema can be resolved. Files use the `.orchard` extension.
+dot.orchard is a configuration format and a dependency-free C++23 library for
+parsing, validating, and writing `.orchard` files. I built it for project
+manifests, where a misspelled setting should fail at startup instead of going
+unnoticed.
 
-`.orchard` files are the format behind the manifest and configuration
-files in many of my upcoming portfolio projects, including the orchard build system
-and the petal library.
+The loader requires a schema unless the document explicitly opts out.
+It fills in defaults and reports validation errors together, with source
+locations. The same schema can generate the C++ structs your application uses.
 
-This is the `1.0` release: the file format, schema language, public C++ API, and
-generated-code contract are covered by [COMPATIBILITY.md](COMPATIBILITY.md).
+## What validation looks like
 
-## Overview
+Put `cherry.schema.orchard` next to `cherry.orchard`. The loader finds the
+schema by filename:
 
-This project is a C++23 library for verifying `.orchard` files against a
-schema first, and for creating, parsing, and writing them second.
-Validation is the default path, not an afterthought: the verified pipeline
-loads the schema, parses the document, applies defaults, and rejects the
-document when anything is missing, undeclared, mistyped, or out of range.
-
-The `orchard_dot` and `orchard_codegen` libraries are hand-rolled, with no
-third-party dependencies, as are the `example` and `orchard-dot-gen` CLIs.
-There are
-a few central pieces of this project:
-
-**Lexer**
-Turns the raw document text into a stream of tokens.
-
-**Parser**
-Builds an in-memory document (tree of values) from those tokens.
-
-**Writer**
-Serializes a document back out as an `.orchard` file.
-
-**Verifier**
-Checks that a document has the structure it is supposed
-to have, using a schema written as an `.orchard` file, and can apply
-schema defaults before converting the document into a typed model.
-
-## Format
-
-Orchard files are made of key-value pairs:
-
-```JSON
-# project config
-name = "cherry";
-version = 1;
-opt_level = 2;
-pure = true;
-ratio = 0.75;
-features = ["foo", "bar"];
-
-target {
-  cpu = "amd";
-  flags = ["-O2", "-fno-exceptions"];
-}
-
-deps {
-  petal = {
-    path = "../petal";
-  };
-}
-```
-
-### Rules
-
-- A pair is a `key = value;`. The semicolon is required,
-the grammar doesn't require any specified indentation or new lines.
-- `key { ... }` opens a section. It is a shorthand for `key = { ... };`,
-with no `=` and no trailing `;`;
-- Keys are identifiers: letters, digits and `_`, not starting with a digit.
-- Duplicate keys are an error. Key order is **preserved**.
-- `#` starts a comment that runs until the end of the line.
-
-### Types
-
-**Primitive Types**:
-
-- **String**: `"cherry"`, `"say \"hi\"\n"`
-- **Integer**: `42`, `-7`, `+3`
-- **Float**: `0.75`, `-2.5e3`
-- **Boolean**: `true`, `false`
-- **List**: `[1, 2, 3]`, `[]`
-- **Table**: `{ a = 1; }`
-
-**Notes**:
-
-- `1` and `1.0` are different types
-- Integers are 64-bit signed
-- Lists may have a trailing comma
-- Strings support escape characters
-
-## Library Usage
-
-### Load a document
-
-```cpp
-#include <orchard/dot.hpp>
-
-using namespace orchard::dot;
-
-source_map map;
-auto doc = load(map, "cherry.orchard");
-if (!doc) {
-  std::cerr << render_all(doc.error(), map);
-  return 1;
-}
-
-const auto* name = doc->contents.get("name");
-if (name)
-  std::cout << *name->as_string() << '\n';
-
-// Sorted access: iteration and operator[] visit keys in byte order.
-for (const auto& field : doc->contents)
-  std::cout << field.key << '\n';
-
-// Non-fatal warnings (e.g. a redundant directive) ride along on success:
-if (!doc->warnings.empty())
-  std::cerr << render_all(doc->warnings, map);
-```
-
-`load()` is the only document pipeline. The schema comes from the
-document's directive or its sibling `<stem>.schema.orchard` (see
-Schema resolution below): defaults are applied and the document is
-validated, or loading fails. There is no separate explicit-schema call.
-A string overload `load(map, name, text)` works the same for in-memory
-text.
-
-### Load into your own structs
-
-```cpp
-#include <orchard/dot.hpp>
-
-using namespace orchard::dot;
-
-...
-
-struct target_cfg {
-  std::string cpu;
-  std::vector<std::string> flags;
-};
-
-convert_result<target_cfg> from_value(tag<target_cfg>, const value &v) {
-  table_reader reader(v);
-  target_cfg cfg;
-  reader.required("cpu", cfg.cpu).optional("flags", cfg.flags);
-  
-  return reader.finish(std::move(cfg));
-}
-
-auto cfg = load_model<target_cfg>(map, "target.orchard");
-```
-
-`load_model<T>` validates first (via the document's directive/sibling),
-then converts with your `from_value<T>` overload. `load_model_all<T>`
-does the same but aggregates every conversion error. String overloads
-`load_model<T>(map, name, text)` and `load_model_all<T>(map, name, text)`
-take in-memory text instead of a file. All three return `loaded_document`
-/ `loaded_model<T>` structs carrying the result plus a `warnings` vector;
-warnings (such as `redundant_directive`, emitted when `@schema` names the
-sibling the loader would find anyway) never fail the load — check
-`has_errors()` to distinguish them from errors.
-
-### Write a document
-
-```cpp
-#include <orchard/dot.hpp>
-
-using namespace orchard::dot;
-
-...
-
-value cfg = table{}
-  .set("name", "cherry")
-  .set("features", value_list{"bar", "foo"});
-
-auto text = write(cfg);
-```
-
-### Validate with a schema
-
-Schemas are ordinary `.orchard` files rooted at a `fields` table. Each field
-declares its type after a colon; a trailing `?` marks the field optional
-(bare fields are required):
-
-```JSON
+```text
+# cherry.schema.orchard
 fields {
-  name: string {
-    min_length = 1;
-  }
-  opt_level: int? {
-    min = 0;
-    max = 3;
-    default = 2;
-  }
-  features: list? {
-    of = "string";
-    min_items = 1;
-    unique = true;
-  }
-  target: table? {
-    cpu: string;
-  }
+  version: int;
+  opt_level: int? { min = 0; max = 3; default = 2; }
 }
 ```
 
-Fields are written `name: type` (or `name: type?` when optional), optionally
-followed by a `{ ... }` block of constraint keys: `default`, `min`, `max`,
-`min_length`, `max_length`, `min_items`, `max_items`, `unique`, `of`,
-`one_of`, and `allow_unknown`. Supported types are `string`, `int`,
-`float`, `number`, `bool`, `list`, `table`, and `any`. `number` accepts either an
-integer or a float; `any` accepts every value type. Unknown document keys are
-errors unless the containing schema/table sets `allow_unknown = true`.
-
-String fields support `min_length` / `max_length`. List fields support
-`min_items` / `max_items` and `unique`. String lengths are byte counts.
-
-Lists of tables use `of = "table"` with nested fields declared directly:
-
-```orchard
-fields {
-  dependencies: list {
-    of = "table";
-
-    name: string;
-    version: string?;
-  }
-}
+```text
+version = 1.0;
+opt_levle = 3;
 ```
 
-The one-way file-to-model pipeline resolves the schema from the document,
-applies defaults, validates, and returns the verified document:
+Both errors are reported in one load:
 
-```cpp
-#include <orchard/dot.hpp>
+```text
+cherry.orchard:1:11: error: 'version': expected int, found float [type_mismatch]
+ 1 | version = 1.0;
+   |           ^^^
 
-using namespace orchard::dot;
-
-source_map map;
-auto doc = load(map, "cherry.orchard");
-if (!doc) {
-  std::cerr << render_all(doc.error(), map);
-  return 1;
-}
+cherry.orchard:2:1: error: unknown key 'opt_levle' [unknown_key]
+ 2 | opt_levle = 3;
+   | ^^^^^^^^^
 ```
 
-Use `load_model<T>` to validate and convert in one step using your existing
-`from_value<T>` overload:
+Replace the document with `version = 1;` and it loads with `opt_level = 2`.
 
-```cpp
-auto cfg = load_model<target_cfg>(map, "target.orchard");
-if (!cfg) {
-  std::cerr << render_all(cfg.error(), map);
-  return 1;
-}
-```
+## Build and run
 
-Inside a `table_reader`-based `from_value<T>`, use `finish_all()` instead of
-`finish()` to return every conversion error:
-
-```cpp
-auto result = reader.finish_all(std::move(cfg));
-if (!result)
-  std::cerr << render_all(result.error(), map);
-```
-
-Use `load_model_all<T>` when the whole pipeline should report all conversion
-errors:
-
-```cpp
-auto cfg = load_model_all<target_cfg>(map, "target.orchard");
-```
-
-The lower-level steps are also public (manual schema + document handling):
-
-```cpp
-auto schema = load_schema(map, "cherry.schema.orchard");
-if (!schema) {
-  std::cerr << render_all(schema.error(), map);
-  return 1;
-}
-
-auto doc = load_path(map, "cherry.orchard");
-if (!doc) {
-  std::cerr << render(doc.error(), map);
-  return 1;
-}
-
-apply_defaults(*doc, *schema);
-auto errors = validate(*doc, *schema);
-if (has_errors(errors)) {
-  std::cerr << render_all(errors, map);
-  return 1;
-}
-```
-
-### Schema resolution
-
-Documents declare which schema validates them with a top-of-file directive.
-Only whitespace and `#` comments may precede the directive. At most one
-directive is allowed per file: duplicates, combinations, and directives
-anywhere else are errors. Schema files themselves never take directives;
-directives are document-only.
-
-| Directive | Meaning |
-| --- | --- |
-| `@schema "relative/path"` | Validate against the schema at the given path, resolved relative to the document file's directory (the current working directory for string/stdin loads). |
-| `@no-schema` | Explicit opt-out: parse only, with no validation. |
-| `@contained` | The file carries its own rules in a top-level `schema { fields { ... } }` table written in the normal 1.0 declaration syntax (`name: type`, `name: type?`); the block must be present or loading fails. Embedded defaults are applied like a separate schema file. |
-| `@tag` | Host-defined tag such as `@cherry`. The library only parses it; linking is deferred to the caller. |
-
-```orchard
-@schema "cherry.schema.orchard"
-
-name = "cherry";
-```
-
-Custom tags are preserved in `document::directive.tag` (without the `@`),
-so a host can compare the tag with a string and choose a schema. The
-convenience overload of `load()` takes a `custom_directive_resolver`:
-
-```cpp
-source_map map;
-auto doc = load(map, "Cherryfile.orchard",
-                [&](std::string_view tag, const file_path&) {
-                  if (tag == "cherry")
-                    return std::optional<schema>{cherry_build_schema};
-                  return std::optional<schema>{};
-                });
-```
-
-Without a resolver, a custom tag fails closed with
-`unresolved_directive`; it never falls back to a sibling schema.
-
-When a document has no directive, the loader falls back to a sibling
-`<stem>.schema.orchard` next to the document file when one exists. Otherwise
-loading fails with a diagnostic: documents are never silently left
-unvalidated. (The sibling default is unavailable for string/stdin loads, which
-resolve `@schema` paths against the current working directory instead.)
-
-`load(map, doc)` is the single verified entry point and follows the
-directive/sibling convention described here.
-
-The example CLI takes a single document path and resolves the schema from the
-directive or sibling convention:
+Requires CMake 3.23+ and a C++23 compiler. Building the tests downloads
+GoogleTest if it isn't installed; set `-DORCHARD_DOT_BUILD_TESTS=OFF` to
+build without tests.
 
 ```sh
-./build/examples/example examples/cherry.orchard
-```
-
-Use `--check` to validate without printing the model.
-
-### Generate structs from a schema
-
-Headers are generated at build time — just declare the schema and build.
-The `orchard_dot_generate_header` CMake helper runs `orchard-dot-gen`
-for you (needs `ORCHARD_DOT_BUILD_TOOLS=ON`, the default):
-
-```cmake
-orchard_dot_generate_header(APP_HEADER SCHEMA app.schema.orchard
-  NAMESPACE app_model)
-add_executable(app main.cpp ${APP_HEADER})
-target_include_directories(app PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(app PRIVATE orchard::dot)
-```
-
-`SCHEMA` is required; `NAME` defaults to the schema file stem minus a
-trailing `.schema`, `OUTPUT` to `<binary-dir>/<NAME>.hpp`, and the call
-also creates a `<TARGET>` guarding generation. Installed packages get
-the same function via `find_package(orchard-dot)` (it drives the
-installed `orchard-dot-gen`).
-
-Invoked directly, the tool takes the schema path positionally. `--name` sets the
-root struct name (default: the schema file stem), `--namespace` sets the
-generated namespace (default: none), and `-o`/`--output` selects the output
-file (default: stdout). `-h`/`--help` prints usage.
-
-Required fields become direct members; optional fields become `std::optional<T>`.
-Nested tables and lists of tables become nested generated structs. The generated
-`from_value` overloads work directly with `load` and `load_model<T>`:
-
-```cpp
-#include "cherry_model.hpp"
-
-source_map map;
-auto model = load_model<cherry_model::cherry>(
-    map, "examples/cherry.orchard");
-if (!model) {
-  std::cerr << render_all(model.error(), map);
-  return 1;
-}
-```
-
-## Building project
-
-Requires CMake 3.23+ and a C++23 compiler. From the root directory:
-
-```sh
-cmake -B build
+cmake -S . -B build
 cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/examples/example examples/cherry.orchard
 ```
 
-The `example` and `orchard-dot-gen` CLIs are hand-rolled like the libraries
-and build everywhere with no third-party dependencies.
+The example CLI prints the loaded document, including defaults and its
+directive (so the output reloads as-is), and reads from standard input
+when given `-` instead of a path. Add `--check` to check the document
+without printing it. See [examples](examples/README.md) for each way to
+load a document.
 
-The example CLI takes a single document path; the schema comes from the
-document's directive or the sibling `<stem>.schema.orchard` convention (see
-above). On success it
-prints the verified model; on failure it prints all parse, schema, and validation
-diagnostics with source snippets and exits nonzero. Use `--check` to validate
-without printing the model. Both CLIs accept `-h`/`--help`:
+## Use in C++
 
-```sh
-./build/examples/example --check examples/cherry.orchard
+Add the checkout with `add_subdirectory(dotorchard)`, or install it with
+`cmake --install build --prefix <prefix>` and use
+`find_package(orchard-dot CONFIG REQUIRED)` in your project. Set
+`CMAKE_PREFIX_PATH` to the install prefix if CMake can't find the package.
+In either case, link against `orchard::dot`.
+
+```cpp
+#include <iostream>
+#include <orchard/dot.hpp>
+
+int main() {
+  using namespace orchard::dot;
+  source_map sources;
+  auto doc = load(sources, "examples/cherry.orchard");
+  if (!doc) {
+    std::cerr << render_all(doc.error(), sources);
+    return 1;
+  }
+  std::cerr << render_all(doc->warnings, sources);
+  for (const auto &field : doc->contents)
+    std::cout << field.key << '\n';
+}
 ```
 
-To use it from another CMake project:
+Keep the `source_map` alive while using the result or rendering diagnostics.
+`contents.get("name")` looks up a field by key. Iteration follows byte order
+by key; `write(doc->contents)` retains insertion order and returns either
+the serialized text or a diagnostic. `write_document(doc->directive,
+doc->contents)` additionally re-emits the directive so the output reloads
+through `load()` (`@contained` excepted: its embedded block is consumed by
+loading and not retained).
+
+### Generate a typed model
+
+`orchard-dot-gen` produces C++ structs and converters from a schema. Required
+fields become members, optional fields become `std::optional`, and tables
+get their own structs. Enable `ORCHARD_DOT_BUILD_TOOLS` before
+`add_subdirectory` if you're building the library as a dependency.
+
+With `cherry.schema.orchard` in your CMake source directory, generate
+`cherry.hpp` as part of the build:
 
 ```cmake
-add_subdirectory(dotorchard)
-target_link_libraries(my_target PRIVATE orchard::dot)
+orchard_dot_generate_header(CHERRY_HEADER
+  SCHEMA cherry.schema.orchard
+  NAMESPACE cherry_model)
+add_executable(app main.cpp ${CHERRY_HEADER})
+target_include_directories(app PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(app PRIVATE orchard::dot)
 ```
 
-## License
+In `main.cpp`, include `"cherry.hpp"` and use `load_model` in place of
+`load`. Error and warning handling stay the same; read fields through
+`model` instead of `contents`:
 
-Distributed under the MIT License. See [LICENSE](LICENSE) for details.
+```cpp
+auto result = load_model<cherry_model::cherry>(sources, "cherry.orchard");
+if (!result) {
+  std::cerr << render_all(result.error(), sources);
+  return 1;
+}
+std::cout << result->model.version << '\n';
+```
+
+For a one-off header, run
+`orchard-dot-gen cherry.schema.orchard --namespace cherry_model -o cherry.hpp`.
+
+For your own structs, provide a `from_value(tag<T>, const value&)` overload.
+See [`table_reader`](include/orchard/dot/model/convert.hpp) for an example and
+`load_model_all<T>()` for collecting multiple conversion errors.
+
+## Format and schema reference
+
+- Write assignments as `key = value;`. `key { ... }` is shorthand for
+  `key = { ... };`. Keys match `[A-Za-z_][A-Za-z0-9_]*` and must be unique
+  within a table. `#` starts a line comment.
+- Values are strings, signed 64-bit integers, floats, booleans, lists, and
+  tables. Strings may use single or double quotes and the escapes
+  `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, and `\'`. Lists allow a trailing comma.
+- A schema declares fields inside a top-level `fields` block. Use
+  `name: type;` for a required field, `name: type?;` for an optional one,
+  or put a constraint block after the type. Types are `string`, `int`,
+  `float`, `bool`, `list`, `table`, `number` (integer or float), and `any`.
+- Declare nested fields inside the table's constraint block. A list of
+  tables uses `of = "table";` with the item fields in the same block.
+
+| Constraint | Meaning |
+| --- | --- |
+| `default` | Supply a value when the field is absent. |
+| `min`, `max` | Set inclusive numeric bounds. |
+| `min_length`, `max_length` | Limit string length in bytes. |
+| `min_items`, `max_items` | Limit the number of list items. |
+| `of`, `unique` | Set the list item type or reject duplicates with `unique = true`. |
+| `one_of` | Restrict a scalar to a list of allowed values. |
+| `allow_unknown` | Set to `true` to accept undeclared keys at the schema root, in a table, or in each item of a list of tables. |
+
+### Schema discovery
+
+| Document directive | Behavior |
+| --- | --- |
+| None | Load `<stem>.schema.orchard` from the document's directory, or return `missing_schema`. |
+| `@schema "path"` | Load the schema at an absolute path or a path relative to the document's directory. Naming the sibling schema produces a `redundant_directive` warning. |
+| `@contained` | Use the required top-level `schema { fields { ... } }` block and remove it from the loaded data. |
+| `@no-schema` | Parse without validation or defaults. |
+| `@tag` | Host-defined custom tag such as `@cherry`. The library only parses it; linking is deferred to the caller via a `custom_directive_resolver`. Without a resolver the load fails closed with `unresolved_directive` and never falls back to a sibling schema. |
+
+Custom tags are preserved in `document::directive.tag` (without the `@`),
+so a host can match the tag string and choose a schema. The resolver
+returns a schema, `std::nullopt` to decline (failing with
+`unresolved_directive`), or its own diagnostics to explain the decline:
+
+```cpp
+source_map map;
+auto doc = load(map, "Cherryfile.orchard",
+                [&](std::string_view tag, const file_path&)
+                    -> std::expected<std::optional<schema>, diagnostics> {
+                  if (tag == "cherry")
+                    return std::optional<schema>{cherry_build_schema};
+                  return std::unexpected(diagnostics{make_error(
+                      diag_code::unknown_key, no_span,
+                      "unknown tag '" + std::string(tag) + "'")});
+                });
+```
+
+Loaded results keep the directive (`loaded_document::directive` /
+`loaded_model<T>::directive`) for re-emitting with `write_document()`.
+
+A leading UTF-8 byte-order mark is stripped when a file is loaded, so
+BOM-prefixed files parse normally. Schema files never take directives:
+a schema file starting with `@...` fails with `directive_in_schema`.
+
+Only whitespace and comments may precede a directive. Documents may have
+one directive; schema files can't have any. The in-memory overload
+`load(sources, name, text)` requires a directive and resolves `@schema`
+paths against the working directory.
+
+To supply a schema yourself, use `load_schema()` and `load_path()`, then
+call `apply_defaults()` and `validate()` explicitly. `load_path()` and
+`parse_string()` do not validate.
+
+## Design
+
+The lexer and parser retain byte spans into the source text. The validator
+uses those spans to point to a bad value or an unknown key without searching
+the file again. Tables preserve insertion order for serialization, while
+loaded documents provide a sorted view for traversal. The generator is a
+separate build-time tool; applications link only the library.
+
+[Compatibility policy](COMPATIBILITY.md) · [Release history](CHANGELOG.md) ·
+[MIT license](LICENSE)

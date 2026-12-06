@@ -11,6 +11,7 @@
 #include <orchard/dot/model/value.hpp>
 #include <orchard/dot/schema/schema.hpp>
 #include <orchard/dot/schema/validator.hpp>
+#include <orchard/dot/syntax/directive.hpp>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -58,6 +59,11 @@ struct loaded_document {
   contents contents;
   /// \brief Non-fatal warnings; empty when clean.
   diagnostics warnings;
+  /// \brief The directive the document carried (`none` when absent).
+  ///
+  /// Kept so hosts can re-emit it (see `write_document()`); it never
+  /// affects validation, which already ran.
+  schema_directive directive;
 };
 
 #if defined(__GNUC__) && !defined(__clang__)
@@ -67,12 +73,15 @@ struct loaded_document {
 /// \brief A successfully loaded model plus non-fatal warnings.
 ///
 /// See `loaded_document`; `model` is the converted `T` and `warnings` the
-/// same warnings `load()` would have reported.
+/// same warnings `load()` would have reported. `directive` is the
+/// document's directive (`none` when absent), kept for re-emitting.
 template <class T> struct loaded_model {
   /// \brief The converted model.
   T model;
   /// \brief Non-fatal warnings; empty when clean.
   diagnostics warnings;
+  /// \brief The directive the document carried (`none` when absent).
+  schema_directive directive;
 };
 
 /// \brief Resolves a host-defined directive tag to a schema.
@@ -82,10 +91,14 @@ template <class T> struct loaded_model {
 /// with the tag (without the leading `@`) and the document path (empty
 /// for string loads). Returning a schema links the document to it;
 /// returning `std::nullopt` fails the load with `unresolved_directive`.
+/// Returning an error propagates the host's own diagnostics instead of
+/// the generic `unresolved_directive`, so prefer errors with a message
+/// when the host knows why the tag was declined.
 ///
 /// The resolver is called during the load and may capture host state.
-using custom_directive_resolver = std::function<std::optional<schema>(
-    std::string_view tag, const file_path &document)>;
+using custom_directive_resolver = std::function<
+    std::expected<std::optional<schema>, diagnostics>(std::string_view tag,
+                                                      const file_path &document)>;
 
 /// \brief Loads a document, resolving its schema from its directive/sibling.
 ///
@@ -99,7 +112,8 @@ using custom_directive_resolver = std::function<std::optional<schema>(
 ///   table (declaration syntax), stripped before validation;
 /// - `@tag` (host-defined): passed to the `custom_directive_resolver`
 ///   overload; without a resolver the load fails with
-///   `unresolved_directive`;
+///   `unresolved_directive`. A resolver may also return its own
+///   diagnostics to explain why a tag was declined.
 /// - no directive: the sibling `<stem>.schema.orchard` next to the document
 ///   when one exists, otherwise a `missing_schema` diagnostic (fail-closed).
 ///
@@ -117,8 +131,8 @@ using custom_directive_resolver = std::function<std::optional<schema>(
 ///
 /// Behaves like the two-argument `load()` for primitive directives, and
 /// calls `resolve_custom(tag, document)` for a custom directive such as
-/// `@cherry`. A `nullopt` result, or a tag the resolver declines, fails
-/// with `unresolved_directive`.
+/// `@cherry`. A `nullopt` result fails with `unresolved_directive`; a
+/// host error result propagates the host's diagnostics instead.
 ///
 /// \param map Source map both files are stored in (must outlive the result).
 /// \param document `.orchard` document to load.
@@ -180,7 +194,8 @@ load_model(source_map &map, const file_path &document) {
   if (!model)
     return std::unexpected(diagnostics{std::move(model.error())});
 
-  return loaded_model<T>{std::move(*model), std::move(doc->warnings)};
+  return loaded_model<T>{
+      std::move(*model), std::move(doc->warnings), std::move(doc->directive)};
 }
 
 /// \brief String overload of `load_model<T>()` for in-memory documents.
@@ -202,7 +217,8 @@ load_model(source_map &map, std::string name, std::string text) {
   if (!model)
     return std::unexpected(diagnostics{std::move(model.error())});
 
-  return loaded_model<T>{std::move(*model), std::move(doc->warnings)};
+  return loaded_model<T>{
+      std::move(*model), std::move(doc->warnings), std::move(doc->directive)};
 }
 
 /// \brief Verifies and converts with full error aggregation.
@@ -226,7 +242,8 @@ load_model_all(source_map &map, const file_path &document) {
   if (!model)
     return std::unexpected(std::move(model.error()));
 
-  return loaded_model<T>{std::move(*model), std::move(doc->warnings)};
+  return loaded_model<T>{
+      std::move(*model), std::move(doc->warnings), std::move(doc->directive)};
 }
 
 /// \brief String overload of `load_model_all<T>()` for in-memory documents.
@@ -248,7 +265,8 @@ load_model_all(source_map &map, std::string name, std::string text) {
   if (!model)
     return std::unexpected(std::move(model.error()));
 
-  return loaded_model<T>{std::move(*model), std::move(doc->warnings)};
+  return loaded_model<T>{
+      std::move(*model), std::move(doc->warnings), std::move(doc->directive)};
 }
 
 /// \brief `load_model<T>()` with a custom-directive resolver.
@@ -274,7 +292,8 @@ load_model(source_map &map, const file_path &document,
   if (!model)
     return std::unexpected(diagnostics{std::move(model.error())});
 
-  return loaded_model<T>{std::move(*model), std::move(doc->warnings)};
+  return loaded_model<T>{
+      std::move(*model), std::move(doc->warnings), std::move(doc->directive)};
 }
 
 /// \brief String overload of `load_model<T>()` with a resolver.
@@ -298,7 +317,8 @@ load_model(source_map &map, std::string name, std::string text,
   if (!model)
     return std::unexpected(diagnostics{std::move(model.error())});
 
-  return loaded_model<T>{std::move(*model), std::move(doc->warnings)};
+  return loaded_model<T>{
+      std::move(*model), std::move(doc->warnings), std::move(doc->directive)};
 }
 
 /// \brief `load_model_all<T>()` with a custom-directive resolver.
@@ -321,7 +341,8 @@ load_model_all(source_map &map, const file_path &document,
   if (!model)
     return std::unexpected(std::move(model.error()));
 
-  return loaded_model<T>{std::move(*model), std::move(doc->warnings)};
+  return loaded_model<T>{
+      std::move(*model), std::move(doc->warnings), std::move(doc->directive)};
 }
 
 /// \brief String overload of `load_model_all<T>()` with a resolver.
@@ -345,7 +366,8 @@ load_model_all(source_map &map, std::string name, std::string text,
   if (!model)
     return std::unexpected(std::move(model.error()));
 
-  return loaded_model<T>{std::move(*model), std::move(doc->warnings)};
+  return loaded_model<T>{
+      std::move(*model), std::move(doc->warnings), std::move(doc->directive)};
 }
 
 } // namespace orchard::dot

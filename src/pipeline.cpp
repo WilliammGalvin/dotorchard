@@ -261,7 +261,12 @@ resolve(source_map &map, token_list tokens, const file_path &base,
       if (!validated)
         return std::unexpected(std::move(validated.error()));
 
-      return loaded_document{contents{std::move(*validated)}, {}};
+      schema_directive contained_directive;
+      contained_directive.kind = schema_directive_kind::contained;
+      contained_directive.span = tokens[0].span;
+      return loaded_document{contents{std::move(*validated)},
+                             {},
+                             std::move(contained_directive)};
     }
     // No extractable block: parse the whole stream so a malformed document
     // reports its real syntax error below.
@@ -281,7 +286,9 @@ resolve(source_map &map, token_list tokens, const file_path &base,
 
   switch (doc->directive.kind) {
   case schema_directive_kind::no_schema:
-    return loaded_document{contents{std::move(doc->root)}, {}};
+    return loaded_document{contents{std::move(doc->root)},
+                           {},
+                           std::move(doc->directive)};
 
   case schema_directive_kind::schema_path: {
     const schema_directive directive = doc->directive;
@@ -305,12 +312,17 @@ resolve(source_map &map, token_list tokens, const file_path &base,
               "a directive; remove the directive"));
 
     return loaded_document{contents{std::move(*validated)},
-                            std::move(warnings)};
+                             std::move(warnings),
+                             std::move(directive)};
   }
 
   case schema_directive_kind::contained:
     // Handled above; unreachable.
-    return loaded_document{contents{std::move(doc->root)}, {}};
+    return loaded_document{contents{std::move(doc->root)},
+                           {},
+                           schema_directive{
+                               schema_directive_kind::contained, {}, {},
+                               tokens.empty() ? no_span : tokens[0].span}};
 
   case schema_directive_kind::custom: {
     const schema_directive directive = doc->directive;
@@ -323,16 +335,20 @@ resolve(source_map &map, token_list tokens, const file_path &base,
 
     auto resolved = (*resolve_custom)(directive.tag, document);
     if (!resolved)
+      return std::unexpected(std::move(resolved.error()));
+    if (!*resolved)
       return std::unexpected(single(make_error(
           diag_code::unresolved_directive, directive.span,
           "host resolver did not resolve custom directive '@" +
               directive.tag + "'")));
 
-    auto validated = apply_and_validate(std::move(doc->root), *resolved);
+    auto validated = apply_and_validate(std::move(doc->root), **resolved);
     if (!validated)
       return std::unexpected(std::move(validated.error()));
 
-    return loaded_document{contents{std::move(*validated)}, {}};
+    return loaded_document{contents{std::move(*validated)},
+                           {},
+                           std::move(directive)};
   }
 
   case schema_directive_kind::none:
@@ -343,8 +359,9 @@ resolve(source_map &map, token_list tokens, const file_path &base,
     return std::unexpected(single(make_error(
         diag_code::missing_schema, no_span,
         "no schema found for document '" + display +
-            "': string loads have no sibling default, so a schema directive "
-            "('@schema', '@contained', or '@no-schema') is required")));
+            "': string loads have no sibling default, so a directive "
+            "('@schema', '@contained', '@no-schema', or a host-defined "
+            "'@tag') is required")));
   }
 
   if (!file_exists(*sibling)) {
@@ -362,7 +379,9 @@ resolve(source_map &map, token_list tokens, const file_path &base,
   if (!validated)
     return std::unexpected(std::move(validated.error()));
 
-  return loaded_document{contents{std::move(*validated)}, {}};
+  return loaded_document{contents{std::move(*validated)},
+                         {},
+                         std::move(doc->directive)};
 }
 
 } // namespace
@@ -372,7 +391,7 @@ namespace {
 std::expected<loaded_document, diagnostics>
 load_file_impl(source_map &map, const file_path &document,
                const custom_directive_resolver *resolve_custom) {
-  if (document.extension() != ".orchard")
+  if (!is_orchard_path(document))
     return std::unexpected(
         single(make_io_error(document, io_error::not_orchard_file)));
 

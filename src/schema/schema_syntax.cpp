@@ -244,6 +244,17 @@ parse_schema_value(std::span<const token> tokens) {
     return std::unexpected(make_error(diag_code::unexpected_token, no_span,
                                       "empty token stream"));
 
+  // Directives are document-only: a schema file carrying one fails here
+  // with a dedicated diagnostic instead of a generic parse error.
+  if (tokens[0].type == token_type::directive_schema ||
+      tokens[0].type == token_type::directive_no_schema ||
+      tokens[0].type == token_type::directive_contained ||
+      tokens[0].type == token_type::directive_custom)
+    return std::unexpected(make_error(
+        diag_code::directive_in_schema, tokens[0].span,
+        "schema files never take directives; directives such as '" +
+            std::string(tokens[0].content) + "' are document-only"));
+
   return schema_parser(tokens).parse_file();
 }
 

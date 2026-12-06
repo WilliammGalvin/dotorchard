@@ -157,6 +157,7 @@ public:
   ///
   /// Returns null when the root is not a table.
   [[nodiscard]] const value *get(std::string_view key) const noexcept {
+    assert(index_sorted());
     const auto *tbl = _root.as_table();
     if (tbl == nullptr)
       return nullptr;
@@ -167,6 +168,7 @@ public:
   ///
   /// Returns null when the root is not a table.
   [[nodiscard]] value *get(std::string_view key) noexcept {
+    assert(index_sorted());
     auto *tbl = _root.as_table();
     if (tbl == nullptr)
       return nullptr;
@@ -190,6 +192,7 @@ public:
   ///
   /// The index must be less than `size()`.
   [[nodiscard]] const entry &operator[](std::size_t i) const {
+    assert(index_sorted());
     assert(i < size());
     const auto *tbl = _root.as_table();
     assert(tbl != nullptr);
@@ -201,8 +204,10 @@ public:
 
   /// \brief Returns the i-th entry in sorted-key order (mutable).
   ///
-  /// The index must be less than `size()`.
+  /// The index must be less than `size()`. Renaming the returned entry's
+  /// key breaks the sort order; `set()` / `erase()` rebuild it.
   [[nodiscard]] entry &operator[](std::size_t i) {
+    assert(index_sorted());
     assert(i < size());
     auto *tbl = _root.as_table();
     assert(tbl != nullptr);
@@ -214,6 +219,7 @@ public:
 
   /// \brief Read-only begin iterator (sorted-key order).
   [[nodiscard]] const_iterator begin() const noexcept {
+    assert(index_sorted());
     return const_iterator(this, 0);
   }
   /// \brief Read-only end iterator.
@@ -221,7 +227,10 @@ public:
     return const_iterator(this, size());
   }
   /// \brief Mutable begin iterator (sorted-key order).
-  [[nodiscard]] iterator begin() noexcept { return iterator(this, 0); }
+  [[nodiscard]] iterator begin() noexcept {
+    assert(index_sorted());
+    return iterator(this, 0);
+  }
   /// \brief Mutable end iterator.
   [[nodiscard]] iterator end() noexcept { return iterator(this, size()); }
 
@@ -268,6 +277,28 @@ public:
 private:
   value _root;
   std::vector<std::size_t> _order; // sorted positions into the table
+
+  /// \brief Debug-only check that the index matches the root's key order.
+  ///
+  /// Renaming a key through a mutable entry reference breaks this until
+  /// the next `set()` / `erase()`; debug builds catch the misuse at the
+  /// next read instead of silently returning misordered entries.
+  [[nodiscard]] bool index_sorted() const noexcept {
+    const auto *tbl = _root.as_table();
+    if (tbl == nullptr)
+      return _order.empty();
+    if (_order.size() != tbl->size())
+      return false;
+    for (std::size_t i = 1; i < _order.size(); ++i) {
+      const auto prev = static_cast<table::container::difference_type>(
+          _order[i - 1]);
+      const auto curr =
+          static_cast<table::container::difference_type>(_order[i]);
+      if (!((tbl->begin() + prev)->key < (tbl->begin() + curr)->key))
+        return false;
+    }
+    return true;
+  }
 
   void rebuild() {
     _order.clear();

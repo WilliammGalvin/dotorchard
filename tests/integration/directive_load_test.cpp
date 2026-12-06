@@ -380,4 +380,63 @@ TEST_F(DirectiveLoadTest, StringLoadCustomDirectiveResolvesThroughHost) {
   EXPECT_EQ(*doc->contents.get("level")->as_int(), 2);
 }
 
+TEST_F(DirectiveLoadTest, CustomDirectiveEmptyResolverFailsClosed) {
+  write("doc.orchard", "@cherry\nname = \"x\";");
+
+  source_map map;
+  custom_directive_resolver empty;
+  auto doc = load(map, dir / "doc.orchard", empty);
+  ASSERT_FALSE(doc.has_value());
+  ASSERT_FALSE(doc.error().empty());
+  EXPECT_EQ(doc.error().front().code, diag_code::unresolved_directive);
+}
+
+TEST_F(DirectiveLoadTest, CustomDirectiveHostErrorPropagates) {
+  write("doc.orchard", "@cherry\nname = \"x\";");
+
+  source_map map;
+  auto doc = load(map, dir / "doc.orchard",
+                  [](std::string_view tag, const file_path &)
+                      -> std::expected<std::optional<schema>, diagnostics> {
+                    return std::unexpected(diagnostics{make_error(
+                        diag_code::unknown_key, no_span,
+                        "host declined tag '" + std::string(tag) +
+                            "': not registered")});
+                  });
+  ASSERT_FALSE(doc.has_value());
+  ASSERT_EQ(doc.error().size(), 1u);
+  EXPECT_EQ(doc.error().front().code, diag_code::unknown_key);
+  EXPECT_NE(doc.error().front().message.find("not registered"),
+            std::string::npos);
+}
+
+TEST_F(DirectiveLoadTest, BomPrefixedFileLoadsWithDirective) {
+  write("doc.schema.orchard", kSchema);
+  write("doc.orchard",
+        "\xEF\xBB\xBF@schema \"doc.schema.orchard\"\nname = \"x\";");
+
+  source_map map;
+  auto doc = load(map, dir / "doc.orchard");
+  ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
+  EXPECT_EQ(*doc->contents.get("name")->as_string(), "x");
+  EXPECT_EQ(doc->directive.kind, schema_directive_kind::schema_path);
+  EXPECT_EQ(doc->directive.path, "doc.schema.orchard");
+}
+
+TEST_F(DirectiveLoadTest, LoadedDocumentKeepsDirective) {
+  write("doc.orchard", "@contained\nschema { fields { name: string; } }\n"
+                       "name = \"x\";");
+
+  source_map map;
+  auto contained = load(map, dir / "doc.orchard");
+  ASSERT_TRUE(contained.has_value()) << render_all(contained.error(), map);
+  EXPECT_EQ(contained->directive.kind, schema_directive_kind::contained);
+
+  write("plain.orchard", "name = \"x\";");
+  write("plain.schema.orchard", kSchema);
+  auto sibling = load(map, dir / "plain.orchard");
+  ASSERT_TRUE(sibling.has_value()) << render_all(sibling.error(), map);
+  EXPECT_EQ(sibling->directive.kind, schema_directive_kind::none);
+}
+
 } // namespace

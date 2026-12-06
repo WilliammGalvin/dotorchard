@@ -64,6 +64,8 @@ std::string_view code_name(diag_code code) noexcept {
     return "redundant_directive";
   case diag_code::unresolved_directive:
     return "unresolved_directive";
+  case diag_code::directive_in_schema:
+    return "directive_in_schema";
   }
 
   return "unknown";
@@ -128,6 +130,8 @@ std::string_view default_message(diag_code code) noexcept {
     return "redundant schema directive";
   case diag_code::unresolved_directive:
     return "custom directive was not resolved by the host";
+  case diag_code::directive_in_schema:
+    return "schema files never take directives";
   }
 
   return "error";

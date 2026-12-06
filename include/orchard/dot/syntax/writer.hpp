@@ -4,6 +4,7 @@
 #include <expected>
 #include <orchard/dot/base/diagnostic.hpp>
 #include <orchard/dot/model/value.hpp>
+#include <orchard/dot/syntax/parser.hpp>
 #include <string>
 
 /// \file writer.hpp
@@ -46,5 +47,32 @@ struct write_options {
 /// \endcode
 [[nodiscard]] std::expected<std::string, diagnostic>
 write(const value &root, const write_options &opts = {});
+
+/// \brief Serializes a document with its directive preamble.
+///
+/// Same as `write()`, but emits the document's directive first
+/// (`@schema "path"`, `@no-schema`, `@contained`, or a host-defined
+/// `@tag`), so the result reloads through `load()` without a sibling
+/// schema — except `@contained`, whose embedded `schema` block is consumed
+/// by loading and therefore not retained (reloading such output needs the
+/// schema by another route). A document with
+/// `schema_directive_kind::none` writes exactly like `write()`.
+///
+/// \param directive Directive preamble (for example from
+///   `parse_document()` or `loaded_document::directive`).
+/// \param root Table value to serialize (same requirements as `write()`).
+/// \param opts Layout options (indentation, inline width).
+/// \returns The formatted document text, or the first write error.
+[[nodiscard]] std::expected<std::string, diagnostic>
+write_document(const schema_directive &directive, const value &root,
+               const write_options &opts = {});
+
+/// \brief Serializes a parsed document with its directive preamble.
+///
+/// Equivalent to `write_document(doc.directive, doc.root, opts)`.
+[[nodiscard]] inline std::expected<std::string, diagnostic>
+write_document(const document &doc, const write_options &opts = {}) {
+  return write_document(doc.directive, doc.root, opts);
+}
 
 } // namespace orchard::dot

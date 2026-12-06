@@ -33,6 +33,17 @@ TEST(LoadTest, RejectsNonOrchardExtension) {
   EXPECT_NE(doc.error().message.find("not an Orchard file"), std::string::npos);
 }
 
+TEST(LoadTest, RejectsUppercaseExtension) {
+  // The extension check is exactly ".orchard" (case-sensitive).
+  source_map map;
+  auto path = test::fixture_path("valid/cherry.orchard");
+  path.replace_extension(".ORCHARD");
+  auto doc = load_path(map, path);
+  ASSERT_FALSE(doc.has_value());
+  EXPECT_EQ(doc.error().code, diag_code::io_failure);
+  EXPECT_NE(doc.error().message.find("not an Orchard file"), std::string::npos);
+}
+
 TEST(LoadTest, ParsesFromString) {
   source_map map;
   auto doc = parse_string(map, "<inline>", "value = 1;");

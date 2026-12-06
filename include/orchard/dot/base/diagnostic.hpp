@@ -110,6 +110,10 @@ enum class diag_code : std::uint16_t {
   /// \brief A custom directive tag had no host resolver, or the resolver
   /// declined it.
   unresolved_directive,
+  /// \brief A schema file carries a document directive (`@schema`,
+  /// `@no-schema`, `@contained`, or a custom tag). Schema files never
+  /// take directives; directives are document-only.
+  directive_in_schema,
 };
 
 /// \brief Follow-up context attached to a `diagnostic`.

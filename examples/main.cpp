@@ -1,12 +1,21 @@
+#include <expected>
 #include <iostream>
+#include <iterator>
 #include <orchard/dot.hpp>
+#include <string>
 #include <string_view>
 
 namespace {
 
 int usage() {
-  std::cerr << "usage: example [--check] <document.orchard>\n";
+  std::cerr << "usage: example [--check] (<document.orchard> | -)\n"
+            << "  - reads the document from standard input\n";
   return 2;
+}
+
+std::string read_stdin() {
+  return std::string(std::istreambuf_iterator<char>(std::cin),
+                     std::istreambuf_iterator<char>());
 }
 
 } // namespace
@@ -23,7 +32,8 @@ int main(int argc, char **argv) {
 
     if (std::string_view(argv[i]) == "-h" ||
         std::string_view(argv[i]) == "--help") {
-      std::cout << "usage: example [--check] <document.orchard>\n";
+      std::cout << "usage: example [--check] (<document.orchard> | -)\n"
+                << "  - reads the document from standard input\n";
       return 0;
     }
 
@@ -37,7 +47,15 @@ int main(int argc, char **argv) {
     return usage();
 
   orchard::dot::source_map map;
-  auto doc = orchard::dot::load(map, document_path);
+  std::expected<orchard::dot::loaded_document, orchard::dot::diagnostics> doc;
+  if (std::string_view(document_path) == "-") {
+    // String loads resolve `@schema` against the working directory and
+    // have no sibling default; custom tags fail closed without a host
+    // resolver, which this CLI does not supply.
+    doc = orchard::dot::load(map, "<stdin>", read_stdin());
+  } else {
+    doc = orchard::dot::load(map, document_path);
+  }
   if (!doc) {
     std::cerr << orchard::dot::render_all(doc.error(), map);
     return 1;
@@ -49,7 +67,8 @@ int main(int argc, char **argv) {
   if (check_only)
     return 0;
 
-  auto text = orchard::dot::write(doc->contents);
+  // The directive is re-emitted so the printed document reloads as-is.
+  auto text = orchard::dot::write_document(doc->directive, doc->contents);
   if (!text) {
     std::cerr << orchard::dot::render(text.error(), map);
     return 1;

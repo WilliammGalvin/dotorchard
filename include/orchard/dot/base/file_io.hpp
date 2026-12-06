@@ -57,6 +57,16 @@ constexpr std::string_view to_string(io_error error) noexcept {
   return "unknown error";
 }
 
+/// \brief Whether `path` names an `.orchard` file for loading purposes.
+///
+/// The extension must be exactly `.orchard` (case-sensitive, matching
+/// filesystem semantics on case-sensitive platforms). Used by
+/// `load_path()`, `load_schema()`, and `load()`; anything else reports
+/// `io_error::not_orchard_file`.
+[[nodiscard]] inline bool is_orchard_path(const file_path &path) noexcept {
+  return path.extension() == ".orchard";
+}
+
 /// \brief Reads an entire file into memory as text.
 ///
 /// The file is opened in binary mode and returned verbatim (no newline

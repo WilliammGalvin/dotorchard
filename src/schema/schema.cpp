@@ -714,7 +714,7 @@ parse_schema(source_map &map, std::string name, std::string text) {
 
 std::expected<schema, diagnostics>
 load_schema(source_map &map, const file_path &path) {
-  if (path.extension() != ".orchard")
+  if (!is_orchard_path(path))
     return std::unexpected(
         diagnostics{make_io_error(path, io_error::not_orchard_file)});
 

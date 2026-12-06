@@ -69,6 +69,14 @@ std::expected<file_id, io_error> source_map::add_file(const file_path &path) {
   if (!text)
     return std::unexpected(text.error());
 
+  // A UTF-8 byte-order mark is a file-encoding artifact, not document
+  // content: strip it so spans, columns, and rendered excerpts stay
+  // aligned with what editors display. (String loads via `add()` keep
+  // their text verbatim.)
+  constexpr std::string_view bom("\xEF\xBB\xBF", 3);
+  if (std::string_view(*text).starts_with(bom))
+    text->erase(0, bom.size());
+
   return add(path.string(), std::move(*text));
 }
 
