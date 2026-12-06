@@ -32,23 +32,26 @@ TEST(DirectiveLexerTest, LexesSchemaDirectiveWithPath) {
   EXPECT_EQ((*tokens)[2].type, token_type::eof);
 }
 
-TEST(DirectiveLexerTest, LexesNoSchemaAndContained) {
+TEST(DirectiveLexerTest, LexesNoSchema) {
   auto no_schema = lexer("@no-schema", 0).lex();
   ASSERT_TRUE(no_schema.has_value());
   ASSERT_EQ(no_schema->size(), 2u);
   EXPECT_EQ((*no_schema)[0].type, token_type::directive_no_schema);
   EXPECT_EQ((*no_schema)[0].content, "@no-schema");
+}
 
+TEST(DirectiveLexerTest, LexesContainedAsCustomTag) {
   auto contained = lexer("@contained", 0).lex();
   ASSERT_TRUE(contained.has_value());
   ASSERT_EQ(contained->size(), 2u);
-  EXPECT_EQ((*contained)[0].type, token_type::directive_contained);
+  EXPECT_EQ((*contained)[0].type, token_type::directive_custom);
   EXPECT_EQ((*contained)[0].content, "@contained");
 }
 
 TEST(DirectiveLexerTest, LexesCustomDirectiveTags) {
   for (const char *tag : {"foo", "schemajunk", "schema-foo", "no_schema",
-                          "containedx", "Schema", "_private", "cherry2"}) {
+                          "contained", "containedx", "Schema", "_private",
+                          "cherry2"}) {
     auto tokens = lexer(std::string("@") + tag, 0).lex();
     ASSERT_TRUE(tokens.has_value()) << tag;
     ASSERT_EQ(tokens->size(), 2u) << tag;
@@ -97,18 +100,21 @@ TEST(DirectiveParserTest, ParsesSchemaDirective) {
   EXPECT_EQ(root->get("schema"), nullptr);
 }
 
-TEST(DirectiveParserTest, ParsesNoSchemaAndContained) {
+TEST(DirectiveParserTest, ParsesNoSchema) {
   auto bare = parse_text("@no-schema");
   ASSERT_TRUE(bare.has_value());
   EXPECT_EQ(bare->directive.kind, schema_directive_kind::no_schema);
   EXPECT_TRUE(bare->directive.path.empty());
   EXPECT_TRUE(bare->root.as_table()->empty());
+}
 
-  auto contained = parse_text("@contained\nname = \"x\";");
-  ASSERT_TRUE(contained.has_value());
-  EXPECT_EQ(contained->directive.kind, schema_directive_kind::contained);
-  EXPECT_TRUE(contained->directive.path.empty());
-  EXPECT_NE(contained->root.as_table()->get("name"), nullptr);
+TEST(DirectiveParserTest, ParsesContainedAsCustomTag) {
+  auto doc = parse_text("@contained\nname = \"x\";");
+  ASSERT_TRUE(doc.has_value());
+  EXPECT_EQ(doc->directive.kind, schema_directive_kind::custom);
+  EXPECT_EQ(doc->directive.tag, "contained");
+  EXPECT_TRUE(doc->directive.path.empty());
+  EXPECT_NE(doc->root.as_table()->get("name"), nullptr);
 }
 
 TEST(DirectiveParserTest, ParsesCustomDirectiveTag) {
@@ -134,10 +140,11 @@ TEST(DirectiveParserTest, DefaultsToNone) {
 }
 
 TEST(DirectiveParserTest, AllowsCommentsAndWhitespaceAroundDirective) {
-  auto doc = parse_text("# leading comment\n\n  @contained  # trailing\n"
+  auto doc = parse_text("# leading comment\n\n  @cherry  # trailing\n"
                         "name = \"x\";");
   ASSERT_TRUE(doc.has_value());
-  EXPECT_EQ(doc->directive.kind, schema_directive_kind::contained);
+  EXPECT_EQ(doc->directive.kind, schema_directive_kind::custom);
+  EXPECT_EQ(doc->directive.tag, "cherry");
   EXPECT_NE(doc->root.as_table()->get("name"), nullptr);
 }
 
@@ -166,10 +173,11 @@ TEST(DirectiveParserTest, RejectsSchemaDirectiveWithoutPath) {
 }
 
 TEST(DirectiveParserTest, RejectsDuplicateOrCombinedDirectives) {
-  for (const char *text : {"@no-schema @contained",
-                           "@contained @no-schema",
+  for (const char *text : {"@no-schema @cherry",
+                           "@cherry @no-schema",
                            "@schema \"a\" @schema \"b\"",
                            "@schema \"a\" @no-schema",
+                           "@schema \"a\" @cherry",
                            "@no-schema @no-schema",
                            "@cherry @no-schema",
                            "@no-schema @cherry",
@@ -183,8 +191,7 @@ TEST(DirectiveParserTest, RejectsDuplicateOrCombinedDirectives) {
 TEST(DirectiveParserTest, RejectsDirectiveAfterContent) {
   for (const char *text : {"a = 1; @no-schema",
                            "a = 1; @schema \"s.orchard\"",
-                           "target { cpu = \"x\"; } @contained",
-                           "a = 1; @contained",
+                           "target { cpu = \"x\"; } @cherry",
                            "a = 1; @cherry"}) {
     auto doc = parse_text(text);
     ASSERT_FALSE(doc.has_value()) << text;
@@ -197,7 +204,7 @@ TEST(DirectiveParserTest, RejectsDirectiveInsideTablesAndValues) {
   ASSERT_FALSE(in_table.has_value());
   EXPECT_EQ(in_table.error().code, diag_code::unexpected_token);
 
-  auto in_value = parse_text("a = @contained;");
+  auto in_value = parse_text("a = @schema;");
   ASSERT_FALSE(in_value.has_value());
   EXPECT_EQ(in_value.error().code, diag_code::unexpected_token);
 

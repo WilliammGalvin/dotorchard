@@ -36,6 +36,176 @@ bool is_numeric(schema_type type) {
          type == schema_type::number;
 }
 
+// One edge of the active import chain, for cycle reports.
+struct import_edge {
+  std::string path; // normalized absolute path of the imported file
+  source_span use_span; // statement that pulled it in (`no_span` at the root)
+};
+
+bool is_public_field(const table &definition) {
+  const auto *marker = definition.get("pub");
+  const auto *flag = marker != nullptr ? marker->as_bool() : nullptr;
+  return flag != nullptr && *flag;
+}
+
+void strip_pub_markers(table &fields) {
+  for (auto &entry : fields) {
+    if (auto *definition = entry.val.as_table())
+      definition->erase("pub");
+  }
+}
+
+source_span key_span_of(const table &fields, std::string_view name) {
+  for (const auto &entry : fields) {
+    if (entry.key == name)
+      return span_of(entry);
+  }
+  return no_span;
+}
+
+void copy_entry(table &out, const entry &member) {
+  entry slot;
+  slot.key = member.key;
+  slot.key_span = member.key_span;
+  slot.val = member.val;
+  (void)out.insert(std::move(slot));
+}
+
+// Merges one import's fields into `fields`. Full imports take every public
+// top-level field; selective imports take exactly the named fields, which
+// must exist and be public.
+std::expected<void, diagnostics>
+merge_import(table &fields, const table &target,
+             const detail::schema_import &import) {
+  const auto provide = [&](const entry &member) -> std::expected<void, diagnostics> {
+    if (fields.get(member.key) != nullptr) {
+      auto error = make_error(
+          diag_code::invalid_schema, import.span,
+          "import of '" + import.path + "' provides field '" + member.key +
+              "', which is already declared");
+      error = std::move(error).with_note(key_span_of(fields, member.key),
+                                         "already declared here");
+      return std::unexpected(diagnostics{std::move(error)});
+    }
+    copy_entry(fields, member);
+    return {};
+  };
+
+  if (import.names.empty()) {
+    for (const auto &entry : target) {
+      const auto *definition = entry.val.as_table();
+      if (definition == nullptr || !is_public_field(*definition))
+        continue;
+      if (auto res = provide(entry); !res)
+        return res;
+    }
+    return {};
+  }
+
+  for (std::size_t i = 0; i < import.names.size(); ++i) {
+    const std::string &name = import.names[i];
+    const source_span name_span = import.name_spans[i];
+    const value *found = target.get(name);
+    const auto *definition =
+        found != nullptr ? found->as_table() : nullptr;
+    if (definition == nullptr) {
+      return std::unexpected(diagnostics{make_error(
+          diag_code::invalid_schema, name_span,
+          "import of '" + import.path + "' has no field '" + name + "'")});
+    }
+    if (!is_public_field(*definition)) {
+      return std::unexpected(diagnostics{make_error(
+          diag_code::invalid_schema, name_span,
+          "field '" + name + "' is private in '" + import.path +
+              "'; mark it 'pub' to import it")});
+    }
+    for (const auto &entry : target) {
+      if (entry.key == name) {
+        if (auto res = provide(entry); !res)
+          return res;
+        break;
+      }
+    }
+  }
+  return {};
+}
+
+// Recursively resolves `imports` into `fields`. `active` holds the chain of
+// files currently being resolved, so cycles fail with `import_cycle`
+// instead of recursing forever.
+std::expected<void, diagnostics> resolve_schema_imports(
+    source_map &map, table &fields,
+    const std::vector<detail::schema_import> &imports, const file_path &base,
+    std::vector<import_edge> &active) {
+  for (const auto &import : imports) {
+    file_path target = import.path;
+    if (!target.is_absolute())
+      target = base / target;
+    const std::string normal =
+        std::filesystem::absolute(target).lexically_normal().string();
+
+    const auto cycle = std::ranges::find_if(
+        active, [&](const import_edge &edge) { return edge.path == normal; });
+    if (cycle != active.end()) {
+      auto error = make_error(diag_code::import_cycle, import.span,
+                              "cyclic schema import of '" + import.path + "'");
+      for (const auto &edge : active)
+        error = std::move(error).with_note(edge.use_span, "imported here");
+      return std::unexpected(diagnostics{std::move(error)});
+    }
+
+    if (!is_orchard_path(target)) {
+      auto error = make_io_error(target, io_error::not_orchard_file);
+      error = std::move(error).with_note(import.path_span, "imported here");
+      return std::unexpected(diagnostics{std::move(error)});
+    }
+
+    auto id = map.add_file(target);
+    if (!id) {
+      auto error = make_io_error(target, id.error());
+      error = std::move(error).with_note(import.path_span, "imported here");
+      return std::unexpected(diagnostics{std::move(error)});
+    }
+
+    const auto &file = map.get(*id);
+    auto tokens = lexer(file.text(), *id).lex();
+    if (!tokens) {
+      auto error = std::move(tokens.error())
+                       .with_note(import.path_span, "imported here");
+      return std::unexpected(diagnostics{std::move(error)});
+    }
+
+    auto parsed = detail::parse_schema_value(*tokens);
+    if (!parsed) {
+      auto error = std::move(parsed.error())
+                       .with_note(import.path_span, "imported here");
+      return std::unexpected(diagnostics{std::move(error)});
+    }
+
+    auto *target_fields = parsed->root.as_table();
+    if (target_fields == nullptr) {
+      auto error =
+          make_error(diag_code::invalid_schema, parsed->root.span(),
+                     "schema root must be a table")
+              .with_note(import.path_span, "imported here");
+      return std::unexpected(diagnostics{std::move(error)});
+    }
+
+    active.push_back({normal, import.span});
+    auto resolved = resolve_schema_imports(map, *target_fields,
+                                           parsed->imports,
+                                           target.parent_path(), active);
+    active.pop_back();
+    if (!resolved)
+      return std::unexpected(std::move(resolved.error()));
+
+    if (auto merged = merge_import(fields, *target_fields, import); !merged)
+      return std::unexpected(std::move(merged.error()));
+  }
+
+  return {};
+}
+
 bool is_scalar(schema_type type) {
   return type != schema_type::list && type != schema_type::table;
 }
@@ -558,45 +728,30 @@ std::optional<schema> build_schema(const value &v, diagnostics &errors) {
     return std::nullopt;
   }
 
-  constexpr std::string_view allowed[] = {"fields", "allow_unknown"};
-  for (const auto &entry : *root) {
-    bool known = false;
-    for (const auto key : allowed) {
-      if (key == entry.key) {
-        known = true;
-        break;
-      }
-    }
-
-    if (!known) {
-      invalid(errors, span_of(entry),
-              "schema has unknown key '" + entry.key + "'");
-    }
-  }
-
-  const value *fields_value = root->get("fields");
-  if (!fields_value) {
-    invalid(errors, v.span(), "schema requires a 'fields' table");
-    return std::nullopt;
-  }
-
-  const auto *fields = fields_value->as_table();
-  if (!fields) {
-    invalid(errors, fields_value->span(), "schema 'fields' must be a table");
-    return std::nullopt;
-  }
-
+  // Flat shape: every top-level member is a field definition except the
+  // file-level `allow_unknown` flag. (The `fields` wrapper was removed in
+  // 2.0.0.)
   bool allow_unknown = false;
-  if (const value *value = root->get("allow_unknown")) {
-    if (const auto *b = value->as_bool()) {
-      allow_unknown = *b;
-    } else {
-      invalid(errors, value->span(),
-              "schema 'allow_unknown' must be a bool");
+  table definitions;
+  for (const auto &member : *root) {
+    if (member.key == "allow_unknown") {
+      const auto *flag = member.val.as_bool();
+      if (!flag) {
+        invalid(errors, member.val.span(),
+                "schema 'allow_unknown' must be a bool");
+      } else {
+        allow_unknown = *flag;
+      }
+      continue;
     }
+
+    // Duplicates are already rejected by the parser; the copy preserves
+    // key spans for downstream diagnostics.
+    copy_entry(definitions, member);
   }
 
-  return schema(build_fields(*fields, errors, 0), allow_unknown, v.span());
+  return schema(build_fields(definitions, errors, 0), allow_unknown,
+                v.span());
 }
 
 std::expected<schema, diagnostics> finish_schema(value doc,
@@ -689,18 +844,37 @@ bool matches(schema_type schema, value_type value) noexcept {
   return false;
 }
 
-std::expected<schema, diagnostics> parse_schema_tokens(const source_map &map,
+std::expected<schema, diagnostics> parse_schema_tokens(source_map &map,
                                                              file_id id) {
   const auto &file = map.get(id);
   auto tokens = lexer(file.text(), id).lex();
   if (!tokens)
     return std::unexpected(diagnostics{std::move(tokens.error())});
 
-  auto doc = detail::parse_schema_value(*tokens);
-  if (!doc)
-    return std::unexpected(diagnostics{std::move(doc.error())});
+  auto parsed = detail::parse_schema_value(*tokens);
+  if (!parsed)
+    return std::unexpected(diagnostics{std::move(parsed.error())});
 
-  return finish_schema(std::move(*doc), {});
+  auto *fields = parsed->root.as_table();
+  if (fields == nullptr) {
+    return std::unexpected(diagnostics{make_error(
+        diag_code::invalid_schema, parsed->root.span(),
+        "schema root must be a table")});
+  }
+
+  // Seed the chain with this file so self-imports report a cycle.
+  const std::string self = std::filesystem::absolute(file_path(file.name()))
+                               .lexically_normal()
+                               .string();
+  std::vector<import_edge> active{{self, no_span}};
+  if (auto resolved = resolve_schema_imports(
+          map, *fields, parsed->imports,
+          file_path(file.name()).parent_path(), active);
+      !resolved)
+    return std::unexpected(std::move(resolved.error()));
+
+  strip_pub_markers(*fields);
+  return finish_schema(parsed->root, {});
 }
 
 std::expected<schema, diagnostics>
@@ -724,13 +898,5 @@ load_schema(source_map &map, const file_path &path) {
 
   return parse_schema_tokens(map, *id);
 }
-
-namespace detail {
-
-std::expected<schema, diagnostics> build_schema_from_value(value doc) {
-  return finish_schema(std::move(doc), {});
-}
-
-} // namespace detail
 
 } // namespace orchard::dot

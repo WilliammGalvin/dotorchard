@@ -11,7 +11,7 @@ namespace orchard::dot {
 ///
 /// Literals carry their source text in `token::content`; punctuation and
 /// directives are identified by kind alone. The `directive_*` kinds only
-/// appear as the very first token (`@schema`, `@no-schema`, `@contained`,
+/// appear as the very first token (`@schema`, `@no-schema`,
 /// or a host-defined tag such as `@cherry`); `unknown` is never emitted
 /// by the lexer proper (it exists for completeness), and `eof` terminates
 /// every token stream.
@@ -53,8 +53,6 @@ enum class token_type : std::uint8_t {
   directive_schema,
   /// \brief Top-of-file `@no-schema` directive.
   directive_no_schema,
-  /// \brief Top-of-file `@contained` directive.
-  directive_contained,
   /// \brief Top-of-file host-defined directive tag (`@cherry`).
   directive_custom,
 
@@ -108,8 +106,6 @@ inline constexpr std::string_view to_str(token_type type) noexcept {
     return "directive_schema";
   case token_type::directive_no_schema:
     return "directive_no_schema";
-  case token_type::directive_contained:
-    return "directive_contained";
   case token_type::directive_custom:
     return "directive_custom";
 

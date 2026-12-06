@@ -1,16 +1,14 @@
-fields {
-  make: string {
-    min_length = 1;
-  }
+make: string {
+  min_length = 1;
+}
 
-  model: string;
+model: string;
 
-  year: int {
-    min = 1886;
-    max = 2100;
-  }
+year: int {
+  min = 1886;
+  max = 2100;
+}
 
-  electric: bool? {
-    default = false;
-  }
+electric: bool? {
+  default = false;
 }

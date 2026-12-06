@@ -98,7 +98,6 @@ protected:
   static constexpr bool _is_directive(token_type type) noexcept {
     return type == token_type::directive_schema ||
            type == token_type::directive_no_schema ||
-           type == token_type::directive_contained ||
            type == token_type::directive_custom;
   }
 

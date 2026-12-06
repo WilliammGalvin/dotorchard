@@ -21,8 +21,7 @@ namespace orchard::dot {
 /// \brief Which schema-resolution preamble a document carries.
 ///
 /// Resolved by `load()`: `schema_path` loads the referenced file,
-/// `no_schema` skips validation, `contained` uses the embedded top-level
-/// `schema { ... }` block, `custom` is deferred to the host, and `none`
+/// `no_schema` skips validation, `custom` is deferred to the host, and `none`
 /// falls back to the sibling `<stem>.schema.orchard` convention
 /// (fail-closed when absent).
 enum class schema_directive_kind : std::uint8_t {
@@ -32,8 +31,6 @@ enum class schema_directive_kind : std::uint8_t {
   schema_path,
   /// \brief `@no-schema`: explicit opt-out; return the parsed value as-is.
   no_schema,
-  /// \brief `@contained`: schema is embedded in a top-level `schema { ... }` block.
-  contained,
   /// \brief Host-defined tag such as `@cherry`; resolved by the caller.
   custom,
 };

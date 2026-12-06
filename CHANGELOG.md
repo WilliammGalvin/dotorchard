@@ -1,11 +1,36 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 - 2026-12-06
+
+### Removed
+
+- The `@contained` directive and its embedded-schema loading path
+  (`schema_directive_kind::contained`, `token_type::directive_contained`,
+  and the token-level `schema { ... }` block extraction). A document
+  starting with `@contained` now parses as a host-defined custom tag with
+  `tag == "contained"`, and `load()` fails with `unresolved_directive` and
+  the message `"@contained was removed in 2.0.0; move the embedded schema
+  to a .schema.orchard file"`. Move the embedded schema block to a sibling
+  `<stem>.schema.orchard` file and drop the directive to migrate.
+- The top-level `fields { ... }` wrapper in schema files. Schemas declare
+  fields flat (`name: type;`), with `allow_unknown = true;` still allowed
+  at the root. A schema starting with `fields {` fails with an
+  `invalid_schema` diagnostic explaining the removal. Drop the wrapper (and
+  de-indent one level) to migrate.
 
 ### Added
 
+- Schema composition with `@import`: `@import "path";` merges every `pub`
+  top-level field of the target schema, while
+  `@import { a, b } from "path";` selects exactly the named fields (each
+  must exist and be `pub`; everything else is private by default).
+  `@import` is schema-only (`@import` in a document fails with a dedicated
+  message). Imports resolve relative to the importing file, are
+  transitive, never silently override (collisions are `invalid_schema`
+  errors), and report cycles with the new `import_cycle` diagnostic.
+
 - Host-defined custom directive tags (e.g. `@cherry`): any `@tag` other
-  than `@schema`, `@no-schema`, and `@contained` is parsed as
+  than `@schema` and `@no-schema` is parsed as
   `schema_directive_kind::custom` with the tag in `schema_directive::tag`.
   The `load()`, `load_model<T>()`, and `load_model_all<T>()` overloads
   taking a `custom_directive_resolver` defer linking to the host. The
@@ -15,8 +40,7 @@
   error result propagates the host's diagnostics. `loaded_document` and
   `loaded_model<T>` keep the directive for re-emitting.
 - `write_document()` serializes a document with its directive preamble so
-  the output reloads through `load()` (`@contained` excepted: its embedded
-  block is consumed by loading and not retained). The example CLI prints
+  the output reloads through `load()`. The example CLI prints
   via `write_document()` and accepts `-` to read the document from stdin.
 - New `directive_in_schema` diagnostic: schema files starting with a
   document directive fail with a dedicated error instead of a generic

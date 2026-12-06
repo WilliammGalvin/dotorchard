@@ -63,13 +63,15 @@ private:
     } else if (directive_token.type == token_type::directive_no_schema) {
       out.kind = schema_directive_kind::no_schema;
       out.span = directive_token.span;
-    } else if (directive_token.type == token_type::directive_contained) {
-      out.kind = schema_directive_kind::contained;
-      out.span = directive_token.span;
     } else {
       out.kind = schema_directive_kind::custom;
       out.tag = std::string(directive_token.content.substr(1));
       out.span = directive_token.span;
+      if (out.tag == "import")
+        return std::unexpected(make_error(
+            diag_code::unresolved_directive, out.span,
+            "@import is only allowed in schema files; documents take "
+            "@schema, @no-schema, or a host-defined @tag"));
     }
 
     if (_is_directive(_curr().type))

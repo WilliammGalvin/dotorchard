@@ -18,10 +18,8 @@ schema by filename:
 
 ```text
 # cherry.schema.orchard
-fields {
-  version: int;
-  opt_level: int? { min = 0; max = 3; default = 2; }
-}
+version: int;
+opt_level: int? { min = 0; max = 3; default = 2; }
 ```
 
 ```text
@@ -93,8 +91,7 @@ Keep the `source_map` alive while using the result or rendering diagnostics.
 by key; `write(doc->contents)` retains insertion order and returns either
 the serialized text or a diagnostic. `write_document(doc->directive,
 doc->contents)` additionally re-emits the directive so the output reloads
-through `load()` (`@contained` excepted: its embedded block is consumed by
-loading and not retained).
+through `load()`.
 
 ### Generate a typed model
 
@@ -143,12 +140,17 @@ See [`table_reader`](include/orchard/dot/model/convert.hpp) for an example and
 - Values are strings, signed 64-bit integers, floats, booleans, lists, and
   tables. Strings may use single or double quotes and the escapes
   `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, and `\'`. Lists allow a trailing comma.
-- A schema declares fields inside a top-level `fields` block. Use
+- A schema declares fields flat at the top level. Use
   `name: type;` for a required field, `name: type?;` for an optional one,
   or put a constraint block after the type. Types are `string`, `int`,
   `float`, `bool`, `list`, `table`, `number` (integer or float), and `any`.
 - Declare nested fields inside the table's constraint block. A list of
   tables uses `of = "table";` with the item fields in the same block.
+- Share declarations with `@import`: mark reusable top-level fields `pub`
+  (everything else is private), then `@import "other.schema.orchard";` for
+  all of them or `@import { a, b } from "other.schema.orchard";` for a
+  selection. Imports resolve relative to the importing file, are
+  transitive, and report cycles with `import_cycle`; collisions are errors.
 
 | Constraint | Meaning |
 | --- | --- |
@@ -166,7 +168,6 @@ See [`table_reader`](include/orchard/dot/model/convert.hpp) for an example and
 | --- | --- |
 | None | Load `<stem>.schema.orchard` from the document's directory, or return `missing_schema`. |
 | `@schema "path"` | Load the schema at an absolute path or a path relative to the document's directory. Naming the sibling schema produces a `redundant_directive` warning. |
-| `@contained` | Use the required top-level `schema { fields { ... } }` block and remove it from the loaded data. |
 | `@no-schema` | Parse without validation or defaults. |
 | `@tag` | Host-defined custom tag such as `@cherry`. The library only parses it; linking is deferred to the caller via a `custom_directive_resolver`. Without a resolver the load fails closed with `unresolved_directive` and never falls back to a sibling schema. |
 

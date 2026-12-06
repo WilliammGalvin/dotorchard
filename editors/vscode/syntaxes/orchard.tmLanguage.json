@@ -1,0 +1,105 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "orchard",
+  "scopeName": "source.orchard",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#directive" },
+    { "include": "#string-double" },
+    { "include": "#string-single" },
+    { "include": "#number-float" },
+    { "include": "#number-int" },
+    { "include": "#boolean" },
+    { "include": "#section-header" },
+    { "include": "#key" },
+    { "include": "#builtin-type" },
+    { "include": "#punctuation" },
+    { "include": "#identifier" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.number-sign.orchard",
+      "match": "#.*$"
+    },
+    "directive": {
+      "patterns": [
+        {
+          "name": "keyword.control.directive.orchard",
+          "match": "@(schema|no-schema)\\b"
+        },
+        {
+          "name": "keyword.control.custom-directive.orchard",
+          "match": "@[A-Za-z_][A-Za-z0-9_\\-]*"
+        }
+      ]
+    },
+    "string-double": {
+      "name": "string.quoted.double.orchard",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [{ "include": "#escape" }]
+    },
+    "string-single": {
+      "name": "string.quoted.single.orchard",
+      "begin": "'",
+      "end": "'",
+      "patterns": [{ "include": "#escape" }]
+    },
+    "escape": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.orchard",
+          "match": "\\\\(n|t|r|0|\\\\|\"|')"
+        },
+        {
+          "name": "invalid.illegal.escape.orchard",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "number-float": {
+      "name": "constant.numeric.float.orchard",
+      "match": "(?<![\\w.])([+-]?\\d+\\.\\d+([eE][+-]?\\d+)?|[+-]?\\d+[eE][+-]?\\d+)(?![\\w.])"
+    },
+    "number-int": {
+      "name": "constant.numeric.integer.orchard",
+      "match": "(?<![\\w.])[+-]?\\d+(?![\\w.])"
+    },
+    "boolean": {
+      "name": "constant.language.boolean.orchard",
+      "match": "\\b(true|false)\\b"
+    },
+    "section-header": {
+      "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\{)",
+      "captures": {
+        "1": { "name": "entity.name.section.orchard" }
+      }
+    },
+    "key": {
+      "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=[=:])",
+      "captures": {
+        "1": { "name": "variable.other.key.orchard" }
+      }
+    },
+    "builtin-type": {
+      "name": "storage.type.orchard",
+      "match": "\\b(string|int|float|number|bool|list|table|any)\\b"
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "keyword.operator.optional.orchard",
+          "match": "\\?"
+        },
+        {
+          "name": "punctuation.separator.orchard",
+          "match": "[=;:,\\{\\}\\[\\]]"
+        }
+      ]
+    },
+    "identifier": {
+      "name": "variable.other.orchard",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+    }
+  }
+}

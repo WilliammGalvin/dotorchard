@@ -1,5 +1,3 @@
-fields {
-  name: string;
+name: string;
 
-  version: int;
-}
+version: int;

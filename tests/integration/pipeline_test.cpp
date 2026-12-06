@@ -65,12 +65,10 @@ protected:
 
 TEST_F(PipelineTest, AppliesDefaultsAndValidates) {
   write("doc.schema.orchard", R"(
-fields {
-  name: string;
+name: string;
 
-  level: int? {
-    default = 2;
-  }
+level: int? {
+  default = 2;
 }
 )");
   write("doc.orchard", "name = \"x\";");
@@ -87,9 +85,7 @@ fields {
 
 TEST_F(PipelineTest, ReturnsValidationDiagnostics) {
   write("doc.schema.orchard", R"(
-fields {
-  name: string;
-}
+name: string;
 )");
   write("doc.orchard", "name = 1;\nextra = 2;");
 
@@ -107,7 +103,7 @@ fields {
 }
 
 TEST_F(PipelineTest, ReturnsSchemaDiagnostics) {
-  write("doc.schema.orchard", "fields { name: wat; }");
+  write("doc.schema.orchard", "name: wat;");
   write("doc.orchard", "name = \"x\";");
 
   source_map map;
@@ -119,11 +115,9 @@ TEST_F(PipelineTest, ReturnsSchemaDiagnostics) {
 
 TEST_F(PipelineTest, LoadModelConvertsAfterValidation) {
   write("doc.schema.orchard", R"(
-fields {
-  name: string;
+name: string;
 
-  version: int;
-}
+version: int;
 )");
   write("doc.orchard", "name = \"cherry\";\nversion = 3;");
 
@@ -136,11 +130,9 @@ fields {
 
 TEST_F(PipelineTest, LoadModelAllReturnsAggregatedConversionErrors) {
   write("doc.schema.orchard", R"(
-fields {
-  name: string?;
+name: string?;
 
-  version: int?;
-}
+version: int?;
 )");
   write("doc.orchard", "");
 
@@ -155,11 +147,9 @@ fields {
 
 TEST_F(PipelineTest, LoadModelPropagatesRedundantDirectiveWarning) {
   write("doc.schema.orchard", R"(
-fields {
-  name: string;
+name: string;
 
-  version: int;
-}
+version: int;
 )");
   write("doc.orchard",
         "@schema \"doc.schema.orchard\"\nname = \"cherry\";\nversion = 3;");
@@ -196,10 +186,8 @@ TEST_F(PipelineTest, LoadModelWithCustomDirectiveResolver) {
 
   source_map map;
   auto parsed = parse_schema(map, "<cherry-schema>", R"(
-fields {
-  name: string;
-  version: int;
-}
+name: string;
+version: int;
 )");
   ASSERT_TRUE(parsed.has_value()) << render_all(parsed.error(), map);
 
@@ -219,10 +207,8 @@ fields {
 TEST_F(PipelineTest, LoadModelStringOverloadWithCustomDirectiveResolver) {
   source_map map;
   auto parsed = parse_schema(map, "<cherry-schema>", R"(
-fields {
-  name: string;
-  version: int;
-}
+name: string;
+version: int;
 )");
   ASSERT_TRUE(parsed.has_value()) << render_all(parsed.error(), map);
 
@@ -244,10 +230,8 @@ fields {
 TEST_F(PipelineTest, LoadModelAllStringOverloadWithCustomDirectiveResolver) {
   source_map map;
   auto parsed = parse_schema(map, "<cherry-schema>", R"(
-fields {
-  name: string;
-  version: int;
-}
+name: string;
+version: int;
 )");
   ASSERT_TRUE(parsed.has_value()) << render_all(parsed.error(), map);
 
@@ -270,10 +254,8 @@ TEST_F(PipelineTest, LoadModelAllWithCustomDirectiveResolver) {
 
   source_map map;
   auto parsed = parse_schema(map, "<cherry-schema>", R"(
-fields {
-  name: string;
-  version: int;
-}
+name: string;
+version: int;
 )");
   ASSERT_TRUE(parsed.has_value()) << render_all(parsed.error(), map);
 
@@ -295,13 +277,11 @@ fields {
 
 TEST_F(PipelineTest, ContentsReadsInSortedOrder) {
   write("doc.schema.orchard", R"(
-fields {
-  alpha: string?;
+alpha: string?;
 
-  middle: string?;
+middle: string?;
 
-  zebra: string?;
-}
+zebra: string?;
 )");
   write("doc.orchard", "zebra = \"z\";\nmiddle = \"m\";\nalpha = \"a\";");
 
@@ -379,9 +359,7 @@ TEST_F(PipelineTest, ContentsTreatsNonTableRootAsEmpty) {
 
 TEST_F(PipelineTest, ContentsInteropsWithWrite) {
   write("doc.schema.orchard", R"(
-fields {
-  name: string;
-}
+name: string;
 )");
   write("doc.orchard", "name = \"x\";");
 

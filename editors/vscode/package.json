@@ -1,0 +1,71 @@
+{
+  "name": "dot-orchard",
+  "displayName": "dot.orchard",
+  "description": "Language support for the .orchard config format (highlighting + LSP diagnostics).",
+  "version": "0.1.0",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:orchard"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "orchard",
+        "aliases": [
+          "dot.orchard"
+        ],
+        "extensions": [
+          ".orchard"
+        ]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "orchard",
+        "scopeName": "source.orchard",
+        "path": "./syntaxes/orchard.tmLanguage.json"
+      }
+    ],
+    "language-configuration": "./language-configuration.json",
+    "configuration": {
+      "title": "dot.orchard",
+      "properties": {
+        "orchardDotLsp.serverPath": {
+          "type": "string",
+          "default": "orchard-dot-lsp",
+          "description": "Path to the orchard-dot-lsp language server binary."
+        },
+        "orchardDotLsp.trace": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Trace LSP messages between the extension and the server."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc",
+    "vscode:prepublish": "npm run compile",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}

@@ -48,7 +48,7 @@ parse(std::span<const token> tokens);
 /// \brief Parses tokens, accepting one top-of-file directive.
 ///
 /// At most one directive line may precede the content: the primitive
-/// `@schema` / `@no-schema` / `@contained` forms, or a host-defined tag
+/// `@schema` / `@no-schema` forms, or a host-defined tag
 /// such as `@cherry`. Duplicates and directives elsewhere are errors.
 /// Directives are returned in `document::directive`, never in
 /// `document::root`; custom tags appear in `directive.tag` without the

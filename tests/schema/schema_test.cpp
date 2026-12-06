@@ -9,22 +9,20 @@ using namespace orchard::dot;
 TEST(SchemaTest, ParsesFieldsAndNestedTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string;
+name: string;
 
-  opt: int? {
-    min = 0;
-    max = 3;
-    default = 2;
-  }
+opt: int? {
+  min = 0;
+  max = 3;
+  default = 2;
+}
 
-  features: list? {
-    of = "string";
-  }
+features: list? {
+  of = "string";
+}
 
-  target: table? {
-    cpu: string;
-  }
+target: table? {
+  cpu: string;
 }
 )");
 
@@ -59,10 +57,8 @@ fields {
 TEST(SchemaTest, MarksBareFieldsRequiredAndQuestionOptional) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string;
-  nick: string?;
-}
+name: string;
+nick: string?;
 )");
 
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
@@ -76,18 +72,18 @@ fields {
   EXPECT_FALSE(nick->required);
 }
 
-TEST(SchemaTest, RequiresFieldsTable) {
+TEST(SchemaTest, AllowsSchemaWithOnlyAllowUnknown) {
   source_map map;
   auto s = parse_schema(map, "<schema>", "allow_unknown = true;");
 
-  ASSERT_FALSE(s.has_value());
-  ASSERT_FALSE(s.error().empty());
-  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  EXPECT_TRUE(s->fields().empty());
+  EXPECT_TRUE(s->allow_unknown());
 }
 
 TEST(SchemaTest, RejectsUnknownType) {
   source_map map;
-  auto s = parse_schema(map, "<schema>", R"(fields { name: wat; })");
+  auto s = parse_schema(map, "<schema>", R"(name: wat;)");
 
   ASSERT_FALSE(s.has_value());
   EXPECT_NE(s.error().front().message.find("unknown type"),
@@ -97,10 +93,8 @@ TEST(SchemaTest, RejectsUnknownType) {
 TEST(SchemaTest, RejectsUnknownSchemaKey) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string {
-    option = true;
-  }
+name: string {
+  option = true;
 }
 )");
 
@@ -111,10 +105,8 @@ fields {
 TEST(SchemaTest, RejectsLegacyTypeKey) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string {
-    type = "string";
-  }
+name: string {
+  type = "string";
 }
 )");
 
@@ -126,10 +118,8 @@ fields {
 TEST(SchemaTest, RejectsLegacyRequiredKey) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string? {
-    required = true;
-  }
+name: string? {
+  required = true;
 }
 )");
 
@@ -141,11 +131,9 @@ fields {
 TEST(SchemaTest, RejectsLegacyFieldsBlock) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  target: table? {
-    fields {
-      cpu: string;
-    }
+target: table? {
+  fields {
+    cpu: string;
   }
 }
 )");
@@ -154,23 +142,21 @@ fields {
   EXPECT_EQ(s.error().front().code, diag_code::unexpected_token);
 }
 
-TEST(SchemaTest, RejectsDeclOutsideFieldsTable) {
+TEST(SchemaTest, RejectsFieldsWrapper) {
   source_map map;
-  auto s = parse_schema(map, "<schema>", "name: string;");
+  auto s = parse_schema(map, "<schema>", "fields { name: string; }");
 
   ASSERT_FALSE(s.has_value());
   EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
-  EXPECT_NE(s.error().front().message.find("inside a 'fields' table"),
+  EXPECT_NE(s.error().front().message.find("removed in 2.0.0"),
             std::string::npos);
 }
 
 TEST(SchemaTest, RejectsDuplicateField) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string;
-  name: int?;
-}
+name: string;
+name: int?;
 )");
 
   ASSERT_FALSE(s.has_value());
@@ -179,7 +165,7 @@ fields {
 
 TEST(SchemaTest, RejectsDeclMissingTerminator) {
   source_map map;
-  auto s = parse_schema(map, "<schema>", "fields { name: string }");
+  auto s = parse_schema(map, "<schema>", "name: string");
 
   ASSERT_FALSE(s.has_value());
   EXPECT_EQ(s.error().front().code, diag_code::unexpected_token);
@@ -188,10 +174,8 @@ TEST(SchemaTest, RejectsDeclMissingTerminator) {
 TEST(SchemaTest, RejectsBadDefaultType) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  opt: int? {
-    default = "two";
-  }
+opt: int? {
+  default = "two";
 }
 )");
 
@@ -202,13 +186,11 @@ fields {
 TEST(SchemaTest, ParsesListOfTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  items: list? {
-    of = "table";
-    allow_unknown = false;
+items: list? {
+  of = "table";
+  allow_unknown = false;
 
-    name: string;
-  }
+  name: string;
 }
 )");
 
@@ -225,10 +207,8 @@ fields {
 TEST(SchemaTest, RejectsListOfTablesWithoutFields) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  items: list {
-    of = "table";
-  }
+items: list {
+  of = "table";
 }
 )");
 
@@ -239,7 +219,7 @@ fields {
 
 TEST(SchemaTest, RejectsTableWithoutFields) {
   source_map map;
-  auto s = parse_schema(map, "<schema>", "fields { target: table; }");
+  auto s = parse_schema(map, "<schema>", "target: table;");
 
   ASSERT_FALSE(s.has_value());
   EXPECT_NE(s.error().front().message.find("require nested fields"),
@@ -265,18 +245,16 @@ TEST(SchemaTest, LoadsSchemaFromFixture) {
 TEST(SchemaTest, ParsesStringAndListConstraints) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string? {
-    min_length = 2;
-    max_length = 8;
-  }
+name: string? {
+  min_length = 2;
+  max_length = 8;
+}
 
-  tags: list? {
-    of = "string";
-    min_items = 1;
-    max_items = 3;
-    unique = true;
-  }
+tags: list? {
+  of = "string";
+  min_items = 1;
+  max_items = 3;
+  unique = true;
 }
 )");
 
@@ -300,16 +278,14 @@ fields {
 TEST(SchemaTest, RejectsConstraintsOnWrongTypes) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string? {
-    min_items = 1;
-    unique = true;
-  }
+name: string? {
+  min_items = 1;
+  unique = true;
+}
 
-  tags: list? {
-    of = "string";
-    min_length = 1;
-  }
+tags: list? {
+  of = "string";
+  min_length = 1;
 }
 )");
 
@@ -320,17 +296,15 @@ fields {
 TEST(SchemaTest, RejectsNegativeAndInvertedConstraints) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string? {
-    min_length = 5;
-    max_length = 2;
-  }
+name: string? {
+  min_length = 5;
+  max_length = 2;
+}
 
-  tags: list? {
-    of = "string";
-    min_items = -1;
-    max_items = 0;
-  }
+tags: list? {
+  of = "string";
+  min_items = -1;
+  max_items = 0;
 }
 )");
 
@@ -341,11 +315,9 @@ fields {
 TEST(SchemaTest, RejectsDefaultViolatingConstraints) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string? {
-    min_length = 3;
-    default = "ab";
-  }
+name: string? {
+  min_length = 3;
+  default = "ab";
 }
 )");
 
@@ -356,14 +328,12 @@ fields {
 TEST(SchemaTest, ParsesNumberAndAnyTypes) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  count: number? {
-    min = 0;
-    max = 10.5;
-  }
-
-  payload: any?;
+count: number? {
+  min = 0;
+  max = 10.5;
 }
+
+payload: any?;
 )");
 
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
@@ -381,10 +351,8 @@ fields {
 TEST(SchemaTest, RejectsInvalidNumberDefault) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  count: number? {
-    default = "many";
-  }
+count: number? {
+  default = "many";
 }
 )");
 
@@ -394,13 +362,67 @@ fields {
 
 TEST(SchemaTest, RejectsDocumentDirectives) {
   for (const char *directive :
-       {"@no-schema\n", "@contained\n", "@schema \"s.orchard\"\n", "@cherry\n"}) {
+       {"@no-schema\n", "@schema \"s.orchard\"\n", "@cherry\n"}) {
     source_map map;
     auto s = parse_schema(map, "<schema>",
-                          std::string(directive) + "fields { name: string; }");
+                          std::string(directive) + "name: string;");
     ASSERT_FALSE(s.has_value()) << directive;
     ASSERT_FALSE(s.error().empty());
     EXPECT_EQ(s.error().front().code, diag_code::directive_in_schema)
         << directive;
   }
+}
+
+TEST(SchemaTest, ParsesPubMarkers) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+pub name: string;
+count: int?;
+)");
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  EXPECT_NE(s->find("name"), nullptr);
+  EXPECT_NE(s->find("count"), nullptr);
+}
+
+TEST(SchemaTest, AllowsFieldNamedPub) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", "pub: string;\n");
+
+  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
+  EXPECT_NE(s->find("pub"), nullptr);
+}
+
+TEST(SchemaTest, RejectsNestedPub) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", R"(
+target: table {
+  pub cpu: string;
+}
+)");
+
+  ASSERT_FALSE(s.has_value());
+  ASSERT_FALSE(s.error().empty());
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("top-level"), std::string::npos);
+}
+
+TEST(SchemaTest, RejectsMalformedImport) {
+  for (const char *text : {"@import 123;\n", "@import { a } \"p\";\n",
+                           "@import;\n", "@import { } from \"p\";\n"}) {
+    source_map map;
+    auto s = parse_schema(map, "<schema>", text);
+    ASSERT_FALSE(s.has_value()) << text;
+    EXPECT_EQ(s.error().front().code, diag_code::invalid_schema) << text;
+  }
+}
+
+TEST(SchemaTest, ImportMayFollowFields) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>",
+                        "name: string;\n@import \"nope.schema.orchard\";\n");
+
+  // Parsing accepts a trailing import; resolution fails on the missing file.
+  ASSERT_FALSE(s.has_value());
+  ASSERT_FALSE(s.error().empty());
 }

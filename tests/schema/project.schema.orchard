@@ -1,7 +1,5 @@
-fields {
-  name: string;
+name: string;
 
-  count: int? {
-    default = 1;
-  }
+count: int? {
+  default = 1;
 }

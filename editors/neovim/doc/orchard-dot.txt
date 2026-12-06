@@ -1,0 +1,90 @@
+*orchard-dot*  Neovim plugin for `.orchard` files
+
+The plugin wires `.orchard` buffers to the `orchard-dot-lsp` language
+server over Neovim's built-in LSP client and provides Vim syntax
+highlighting. It has no dependencies beyond Neovim itself.
+
+REQUIREMENTS                                     *orchard-dot-requirements*
+
+- Neovim 0.11 or newer (the plugin uses |vim.lsp| and |vim.fs.root|).
+- The `orchard-dot-lsp` server binary on your `PATH`, or a custom
+  command passed via |orchard-dot-setup| `cmd`.
+
+Build and install the server from this repository; `cmake --install`
+places `orchard-dot-lsp` on your `PATH`.
+
+SETUP                                                 *orchard-dot-setup*
+
+lazy.nvim ("plugins/orchard-dot.lua"): >
+
+  {
+    -- point `dir` at your checkout, or the plugin source once published
+    dir = "path/to/dotorchard/editors/neovim",
+    ft = "orchard",
+    opts = {},
+    config = function(_, opts)
+      require("orchard-dot").setup(opts)
+    end,
+  }
+<
+Calling `setup()` maps the `orchard` extension to the `orchard`
+filetype and, unless disabled, starts the language server whenever an
+`orchard` buffer is opened: >
+
+  require("orchard-dot").setup({
+    cmd = { "orchard-dot-lsp" },
+  })
+<
+Filetype detection also lives in `plugin/orchard-dot.lua`, so
+highlighting works even when `setup()` is never called.
+
+OPTIONS                                             *orchard-dot-options*
+
+                                                *orchard-dot-options-cmd*
+cmd (default: `{ "orchard-dot-lsp" }`)
+  Command used to launch the server, passed straight to |vim.lsp.start|
+  as `cmd`. Use it when the binary is not on `PATH` or needs flags: >
+
+    require("orchard-dot").setup({
+      cmd = { "/opt/orchard/bin/orchard-dot-lsp", "--stdio" },
+    })
+<
+                                          *orchard-dot-options-root_dir*
+root_dir (default: nearest `.git` ancestor, else the cwd)
+  Project root handed to |vim.lsp.start|. The default is
+  `vim.fs.root(0, { ".git" })`, falling back to `vim.fn.getcwd()`
+  outside a git checkout. Override it for monorepos or detached
+  setups: >
+
+    require("orchard-dot").setup({ root_dir = "/srv/cherry" })
+<
+                                          *orchard-dot-options-autostart*
+autostart (default: `true`)
+  When `true`, `setup()` installs a `FileType orchard` autocmd that
+  calls |vim.lsp.start| once per buffer with the resolved `cmd`,
+  `root_dir`, and empty `settings`. Set it to `false` and start the
+  server yourself (e.g. per-project commands): >
+
+    require("orchard-dot").setup({ autostart = false })
+    -- later, for the current buffer:
+    vim.lsp.start({ name = "orchard-dot", cmd = { "orchard-dot-lsp" } })
+<
+On Neovim older than 0.11, where |vim.lsp| is unavailable, `setup()`
+shows an error naming the minimum version instead of failing
+obscurely, and does nothing else.
+
+DIAGNOSTICS                                   *orchard-dot-diagnostics*
+
+Diagnostics come from the server, which validates each open buffer on
+open, change, and save and pushes them with `publishDiagnostics`.
+Fail-closed loader behaviors surface as ordinary editor diagnostics:
+a document with no discoverable schema reports `missing_schema`, a
+custom `@tag` with no host resolver reports `unresolved_directive`,
+and a schema file starting with a directive reports
+`directive_in_schema`. Fix the underlying document or schema; there is
+nothing to configure on the plugin side.
+
+See the plugin README (`editors/neovim/README.md`) for install
+snippets for other plugin managers and the v1 feature scope.
+
+vim:tw=78:ts=8:ft=help:norl:

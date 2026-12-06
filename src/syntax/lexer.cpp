@@ -159,8 +159,6 @@ lexer::lex_result lexer::_lex_directive() {
     type = token_type::directive_schema;
   else if (word == "no-schema")
     type = token_type::directive_no_schema;
-  else if (word == "contained")
-    type = token_type::directive_contained;
   else if (!word.empty() && is_ident_start(word.front()))
     // Host-defined tag: the loader compares the tag and resolves it.
     type = token_type::directive_custom;

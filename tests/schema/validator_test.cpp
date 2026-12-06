@@ -8,7 +8,7 @@ using namespace orchard::dot;
 
 TEST(ValidatorTest, ReportsMissingRequiredKey) {
   source_map map;
-  auto s = parse_schema(map, "<schema>", R"(fields { name: string; })");
+  auto s = parse_schema(map, "<schema>", R"(name: string;)");
   auto doc = parse_string(map, "<doc>", "");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
   ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
@@ -21,7 +21,7 @@ TEST(ValidatorTest, ReportsMissingRequiredKey) {
 
 TEST(ValidatorTest, ReportsUnknownKey) {
   source_map map;
-  auto s = parse_schema(map, "<schema>", R"(fields { name: string; })");
+  auto s = parse_schema(map, "<schema>", R"(name: string;)");
   auto doc = parse_string(map, "<doc>", "name = \"x\"; extra = 1;");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
   ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
@@ -34,7 +34,7 @@ TEST(ValidatorTest, ReportsUnknownKey) {
 
 TEST(ValidatorTest, ReportsTypeMismatch) {
   source_map map;
-  auto s = parse_schema(map, "<schema>", R"(fields { name: string; })");
+  auto s = parse_schema(map, "<schema>", R"(name: string;)");
   auto doc = parse_string(map, "<doc>", "name = 1;");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
   ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
@@ -47,11 +47,9 @@ TEST(ValidatorTest, ReportsTypeMismatch) {
 TEST(ValidatorTest, ReportsIntegerRange) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  level: int? {
-    min = 0;
-    max = 3;
-  }
+level: int? {
+  min = 0;
+  max = 3;
 }
 )");
   auto doc = parse_string(map, "<doc>", "level = 4;");
@@ -67,10 +65,8 @@ fields {
 TEST(ValidatorTest, ReportsOneOfFailure) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  mode: string? {
-    one_of = ["debug", "release"];
-  }
+mode: string? {
+  one_of = ["debug", "release"];
 }
 )");
   auto doc = parse_string(map, "<doc>", "mode = \"other\";");
@@ -85,10 +81,8 @@ fields {
 TEST(ValidatorTest, ReportsListElementMismatch) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  features: list? {
-    of = "string";
-  }
+features: list? {
+  of = "string";
 }
 )");
   auto doc = parse_string(map, "<doc>", "features = [\"a\", 1];");
@@ -104,10 +98,8 @@ fields {
 TEST(ValidatorTest, ValidatesNestedTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  target: table {
-    cpu: string;
-  }
+target: table {
+  cpu: string;
 }
 )");
   auto doc = parse_string(map, "<doc>", "target { extra = 1; }");
@@ -124,9 +116,7 @@ TEST(ValidatorTest, RootAllowUnknownSuppressesUnknownKeys) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 allow_unknown = true;
-fields {
-  name: string?;
-}
+name: string?;
 )");
   auto doc = parse_string(map, "<doc>", "name = \"x\"; extra = 1;");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
@@ -138,11 +128,9 @@ fields {
 TEST(ValidatorTest, TableAllowUnknownSuppressesNestedUnknownKeys) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  target: table {
-    allow_unknown = true;
-    cpu: string?;
-  }
+target: table {
+  allow_unknown = true;
+  cpu: string?;
 }
 )");
   auto doc = parse_string(map, "<doc>", R"(target { cpu = "x"; extra = 1; })");
@@ -155,10 +143,8 @@ fields {
 TEST(ValidatorTest, DefaultSatisfiesRequiredField) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string {
-    default = "default-name";
-  }
+name: string {
+  default = "default-name";
 }
 )");
   auto doc = parse_string(map, "<doc>", "");
@@ -171,10 +157,8 @@ fields {
 TEST(ValidatorTest, AppliesTopLevelDefaults) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  opt: int? {
-    default = 2;
-  }
+opt: int? {
+  default = 2;
 }
 )");
   auto doc = parse_string(map, "<doc>", "");
@@ -192,11 +176,9 @@ fields {
 TEST(ValidatorTest, AppliesNestedDefaults) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  target: table? {
-    opt: int? {
-      default = 2;
-    }
+target: table? {
+  opt: int? {
+    default = 2;
   }
 }
 )");
@@ -216,7 +198,7 @@ fields {
 
 TEST(ValidatorTest, RejectsNonTableDocumentRoot) {
   source_map map;
-  auto s = parse_schema(map, "<schema>", "fields { }");
+  auto s = parse_schema(map, "<schema>", "name: string;");
   value doc = value_list{1, 2};
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
 
@@ -248,12 +230,10 @@ TEST(ValidatorTest, ValidatesSchemaAndDocumentFixtures) {
 TEST(ValidatorTest, ValidatesListsOfTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  items: list? {
-    of = "table";
+items: list? {
+  of = "table";
 
-    name: string;
-  }
+  name: string;
 }
 )");
   auto doc = parse_string(map, "<doc>",
@@ -267,12 +247,10 @@ fields {
 TEST(ValidatorTest, ReportsNestedErrorsInListsOfTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  items: list? {
-    of = "table";
+items: list? {
+  of = "table";
 
-    name: string;
-  }
+  name: string;
 }
 )");
   auto doc = parse_string(map, "<doc>",
@@ -293,13 +271,11 @@ fields {
 TEST(ValidatorTest, ListOfTablesCanAllowUnknownKeys) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  items: list? {
-    of = "table";
-    allow_unknown = true;
+items: list? {
+  of = "table";
+  allow_unknown = true;
 
-    name: string?;
-  }
+  name: string?;
 }
 )");
   auto doc =
@@ -313,15 +289,13 @@ fields {
 TEST(ValidatorTest, AppliesDefaultsInsideListsOfTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  items: list? {
-    of = "table";
+items: list? {
+  of = "table";
 
-    name: string;
+  name: string;
 
-    enabled: bool? {
-      default = true;
-    }
+  enabled: bool? {
+    default = true;
   }
 }
 )");
@@ -345,16 +319,14 @@ fields {
 TEST(ValidatorTest, AppliesDefaultListsOfTables) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  items: list? {
-    of = "table";
-    default = [{ name = "x"; }];
+items: list? {
+  of = "table";
+  default = [{ name = "x"; }];
 
-    name: string;
+  name: string;
 
-    enabled: bool? {
-      default = true;
-    }
+  enabled: bool? {
+    default = true;
   }
 }
 )");
@@ -376,11 +348,9 @@ fields {
 TEST(ValidatorTest, ReportsStringLengthViolations) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string? {
-    min_length = 3;
-    max_length = 5;
-  }
+name: string? {
+  min_length = 3;
+  max_length = 5;
 }
 )");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
@@ -405,13 +375,11 @@ fields {
 TEST(ValidatorTest, ReportsListSizeAndUniquenessViolations) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  tags: list? {
-    of = "string";
-    min_items = 1;
-    max_items = 2;
-    unique = true;
-  }
+tags: list? {
+  of = "string";
+  min_items = 1;
+  max_items = 2;
+  unique = true;
 }
 )");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
@@ -443,18 +411,16 @@ fields {
 TEST(ValidatorTest, AcceptsValuesAtConstraintBoundaries) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string? {
-    min_length = 3;
-    max_length = 5;
-  }
+name: string? {
+  min_length = 3;
+  max_length = 5;
+}
 
-  tags: list? {
-    of = "string";
-    min_items = 1;
-    max_items = 2;
-    unique = true;
-  }
+tags: list? {
+  of = "string";
+  min_items = 1;
+  max_items = 2;
+  unique = true;
 }
 )");
   auto doc = parse_string(map, "<doc>", R"(name = "abcd"; tags = ["a", "b"];)");
@@ -467,11 +433,9 @@ fields {
 TEST(ValidatorTest, NumberAcceptsIntAndFloat) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  count: number? {
-    min = 0;
-    max = 10;
-  }
+count: number? {
+  min = 0;
+  max = 10;
 }
 )");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
@@ -498,11 +462,9 @@ fields {
 TEST(ValidatorTest, NumberUsesFloatBoundsWhenPresent) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  ratio: number? {
-    min = 0.5;
-    max = 1.5;
-  }
+ratio: number? {
+  min = 0.5;
+  max = 1.5;
 }
 )");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
@@ -521,9 +483,7 @@ fields {
 TEST(ValidatorTest, AnyAcceptsEveryValueKind) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  payload: any?;
-}
+payload: any?;
 )");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
 

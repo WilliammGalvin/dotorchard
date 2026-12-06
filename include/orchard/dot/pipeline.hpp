@@ -21,7 +21,7 @@
 ///
 /// This is the only document pipeline. The schema is always resolved from
 /// the document itself: the top-of-file directive (`@schema`, `@no-schema`,
-/// `@contained`, or a host-defined `@tag`) or, when absent, the sibling
+/// or a host-defined `@tag`) or, when absent, the sibling
 /// `<stem>.schema.orchard` convention. Custom tags are deferred to a
 /// `custom_directive_resolver`; without one the load fails closed with
 /// `unresolved_directive`. Documents are never silently left unvalidated —
@@ -108,8 +108,6 @@ using custom_directive_resolver = std::function<
 ///   loader would find without a directive, the load succeeds with a
 ///   `redundant_directive` warning;
 /// - `@no-schema`: no validation; the parsed value is returned as-is;
-/// - `@contained`: the schema is embedded in a top-level `schema { ... }`
-///   table (declaration syntax), stripped before validation;
 /// - `@tag` (host-defined): passed to the `custom_directive_resolver`
 ///   overload; without a resolver the load fails with
 ///   `unresolved_directive`. A resolver may also return its own

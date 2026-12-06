@@ -1,42 +1,40 @@
-fields {
-  name: string {
-    min_length = 1;
-  }
+name: string {
+  min_length = 1;
+}
 
-  version: int;
+version: int;
 
-  opt_level: int? {
-    min = 0;
-    max = 3;
-    default = 2;
-  }
+opt_level: int? {
+  min = 0;
+  max = 3;
+  default = 2;
+}
 
-  pure: bool? {
-    default = true;
-  }
+pure: bool? {
+  default = true;
+}
 
-  ratio: float? {
-    min = 0.0;
-    max = 1.0;
-  }
+ratio: float? {
+  min = 0.0;
+  max = 1.0;
+}
 
-  features: list? {
+features: list? {
+  of = "string";
+  min_items = 1;
+  unique = true;
+}
+
+target: table? {
+  cpu: string;
+
+  flags: list? {
     of = "string";
-    min_items = 1;
-    unique = true;
   }
+}
 
-  target: table? {
-    cpu: string;
-
-    flags: list? {
-      of = "string";
-    }
-  }
-
-  deps: table? {
-    petal: table? {
-      path: string;
-    }
+deps: table? {
+  petal: table? {
+    path: string;
   }
 }

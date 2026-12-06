@@ -15,13 +15,25 @@ class schema_parser : public parser_base {
 public:
   explicit schema_parser(std::span<const token> tokens) : parser_base(tokens) {}
 
-  std::expected<value, diagnostic> parse_file() {
-    table root;
-    if (auto res = _parse_root(root); !res)
+  std::expected<parsed_schema, diagnostic> parse_file() {
+    member_block top;
+    std::vector<schema_import> imports;
+    if (auto res = _parse_top(top, imports); !res)
       return std::unexpected(std::move(res.error()));
 
+    table root = std::move(top.nested);
+    for (auto &member : top.constraints) {
+      if (auto res = _insert_entry(root, std::string(member.key),
+                                   std::move(member.val), member.key_span);
+          !res)
+        return std::unexpected(std::move(res.error()));
+    }
+
     const auto span = _join(_tokens.front().span, _tokens.back().span);
-    return value(std::move(root)).with_span(span);
+    parsed_schema out;
+    out.root = value(std::move(root)).with_span(span);
+    out.imports = std::move(imports);
+    return out;
   }
 
 protected:
@@ -38,40 +50,67 @@ private:
     source_span span{};
   };
 
-  status _parse_root(table &root) {
+  // Top level of a schema file: flat field declarations, file-level
+  // constraints (`allow_unknown`), top-level `pub` markers, and `@import`
+  // statements. There is no `fields` wrapper.
+  status _parse_top(member_block &top, std::vector<schema_import> &imports) {
     while (!_at(token_type::eof)) {
+      if (_is_directive(_curr().type)) {
+        if (_curr().type == token_type::directive_custom &&
+            _curr().content == "@import") {
+          if (auto res = _parse_import(imports); !res)
+            return res;
+          continue;
+        }
+        return std::unexpected(make_error(
+            diag_code::directive_in_schema, _curr().span,
+            "schema files never take directives; '" +
+                std::string(_curr().content) +
+                "' is document-only (did you mean '@import'?)"));
+      }
+
       if (!_at(token_type::identifier))
-        return _fail_here(diag_code::unexpected_token, "'fields' or a key");
+        return _fail_here(diag_code::unexpected_token,
+                          "'@import', 'pub', or a field declaration");
 
       const token key_token = _take();
 
-      if (key_token.content == "fields" && _at(token_type::left_brace)) {
-        const token open = _take();
-        auto block = _parse_member_block(open);
-        if (!block)
-          return std::unexpected(std::move(block.error()));
+      if (key_token.content == "fields" && _at(token_type::left_brace))
+        return std::unexpected(make_error(
+            diag_code::invalid_schema, key_token.span,
+            "the 'fields' wrapper was removed in 2.0.0; declare fields at "
+            "the top level of the schema file"));
 
-        // Stray `key = value` members land in the fields table, where the
-        // schema builder reports them as malformed definitions.
-        table fields_table = std::move(block->nested);
-        for (auto &member : block->constraints) {
-          if (auto res = _insert_entry(fields_table, std::string(member.key),
-                                       std::move(member.val), member.key_span);
-              !res)
-            return res;
+      if (key_token.content == "pub" && _at(token_type::identifier)) {
+        const token name_token = _take();
+        if (!_at(token_type::colon))
+          return _fail_here(diag_code::invalid_schema,
+                            "':' after field name");
+        if (auto res = _parse_decl(top.nested, name_token); !res)
+          return res;
+        if (auto *defined = top.nested.get(name_token.content)) {
+          if (auto *definition = defined->as_table())
+            definition->set("pub", value(true).with_span(key_token.span));
         }
+        continue;
+      }
 
-        value fields_value(std::move(fields_table));
-        fields_value.set_span(block->span);
-        if (auto res = _insert_entry(root, "fields", std::move(fields_value),
-                                     key_token.span);
-            !res)
+      if (_at(token_type::colon)) {
+        if (auto res = _parse_decl(top.nested, key_token); !res)
           return res;
         continue;
       }
 
       if (_at(token_type::equals)) {
         _take();
+
+        // The legacy `type` / `required` keys are declared with `:` now;
+        // fail loudly instead of silently changing the field.
+        if (key_token.content == "type" || key_token.content == "required")
+          return std::unexpected(make_error(
+              diag_code::invalid_schema, key_token.span,
+              "'" + std::string(key_token.content) +
+                  "' is declared with 'name: type', not as a key"));
 
         auto v = _parse_value();
         if (!v)
@@ -84,22 +123,90 @@ private:
         _take();
 
         std::string key{key_token.content};
-        if (auto res = _insert_entry(root, std::move(key), std::move(*v),
-                                     key_token.span);
+        if (auto res = _insert_entry(top.constraints, std::move(key),
+                                     std::move(*v), key_token.span);
             !res)
           return res;
         continue;
       }
 
-      if (_at(token_type::colon))
-        return std::unexpected(make_error(
-            diag_code::invalid_schema, key_token.span,
-            "field '" + std::string(key_token.content) +
-                "' must be declared inside a 'fields' table"));
-
-      return _fail_here(diag_code::unexpected_token, "'=' or '{' after key");
+      return _fail_here(diag_code::unexpected_token,
+                        "':' or '=' after field name");
     }
 
+    return {};
+  }
+
+  status _parse_import(std::vector<schema_import> &imports) {
+    const token at = _take(); // '@import'
+    schema_import import;
+
+    if (_at(token_type::string_literal)) {
+      const token path_token = _take();
+      import.path = _decode_string_body(path_token.content.substr(
+          1, path_token.content.size() - 2));
+      import.path_span = path_token.span;
+
+      if (!_at(token_type::semi_colon))
+        return _fail_after_prev(diag_code::expected_semicolon,
+                                "expected ';' after import path");
+      _take();
+    } else if (_at(token_type::left_brace)) {
+      _take();
+      while (true) {
+        if (!_at(token_type::identifier))
+          return _fail_here(diag_code::invalid_schema,
+                            "a field name in the import list");
+
+        const token name_token = _take();
+        import.names.emplace_back(name_token.content);
+        import.name_spans.push_back(name_token.span);
+
+        if (_at(token_type::comma)) {
+          _take();
+          continue;
+        }
+
+        if (_at(token_type::right_brace))
+          break;
+
+        return _fail_here(diag_code::invalid_schema,
+                          "',' or '}' in the import list");
+      }
+      _take(); // '}'
+
+      if (import.names.empty())
+        return std::unexpected(make_error(
+            diag_code::invalid_schema, at.span,
+            "'@import {}' names no fields; list at least one field or drop "
+            "the braces for a full import"));
+
+      if (!_at(token_type::identifier) || _curr().content != "from")
+        return _fail_here(diag_code::invalid_schema,
+                          "'from' after the import list");
+
+      _take(); // 'from'
+
+      if (!_at(token_type::string_literal))
+        return _fail_here(diag_code::invalid_schema,
+                          "a schema path after 'from'");
+
+      const token path_token = _take();
+      import.path = _decode_string_body(path_token.content.substr(
+          1, path_token.content.size() - 2));
+      import.path_span = path_token.span;
+
+      if (!_at(token_type::semi_colon))
+        return _fail_after_prev(diag_code::expected_semicolon,
+                                "expected ';' after import path");
+      _take();
+    } else {
+      return _fail_here(diag_code::invalid_schema,
+                        "a schema path or '{ ... } from' after '@import'");
+    }
+
+    import.span = _join(at.span, _prev().span);
+    imports.push_back(std::move(import));
     return {};
   }
 
@@ -130,10 +237,27 @@ private:
   }
 
   status _parse_member(member_block &block) {
+    if (_is_directive(_curr().type)) {
+      if (_curr().type == token_type::directive_custom &&
+          _curr().content == "@import")
+        return std::unexpected(make_error(
+            diag_code::invalid_schema, _curr().span,
+            "'@import' is only allowed at the top level of a schema file"));
+      return std::unexpected(make_error(
+          diag_code::directive_in_schema, _curr().span,
+          "schema files never take directives; '" +
+              std::string(_curr().content) + "' is document-only"));
+    }
+
     if (!_at(token_type::identifier))
       return _fail_here(diag_code::unexpected_token, "a field or key");
 
     const token key_token = _take();
+
+    if (key_token.content == "pub" && _at(token_type::identifier))
+      return std::unexpected(make_error(
+          diag_code::invalid_schema, key_token.span,
+          "'pub' is only allowed on top-level fields"));
 
     if (_at(token_type::colon))
       return _parse_decl(block.nested, key_token);
@@ -238,22 +362,11 @@ private:
 
 } // namespace
 
-std::expected<value, diagnostic>
+std::expected<parsed_schema, diagnostic>
 parse_schema_value(std::span<const token> tokens) {
   if (tokens.empty())
     return std::unexpected(make_error(diag_code::unexpected_token, no_span,
                                       "empty token stream"));
-
-  // Directives are document-only: a schema file carrying one fails here
-  // with a dedicated diagnostic instead of a generic parse error.
-  if (tokens[0].type == token_type::directive_schema ||
-      tokens[0].type == token_type::directive_no_schema ||
-      tokens[0].type == token_type::directive_contained ||
-      tokens[0].type == token_type::directive_custom)
-    return std::unexpected(make_error(
-        diag_code::directive_in_schema, tokens[0].span,
-        "schema files never take directives; directives such as '" +
-            std::string(tokens[0].content) + "' are document-only"));
 
   return schema_parser(tokens).parse_file();
 }

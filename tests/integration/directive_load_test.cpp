@@ -5,6 +5,8 @@
 #include <optional>
 #include <orchard/dot.hpp>
 #include <orchard/dot/schema/schema.hpp>
+#include <orchard/dot/syntax/lexer.hpp>
+#include <orchard/dot/syntax/parser.hpp>
 #include <string>
 #include <string_view>
 
@@ -39,12 +41,10 @@ protected:
 };
 
 constexpr const char *kSchema = R"(
-fields {
-  name: string;
+name: string;
 
-  level: int? {
-    default = 2;
-  }
+level: int? {
+  default = 2;
 }
 )";
 
@@ -111,7 +111,7 @@ TEST_F(DirectiveLoadTest, SchemaDirectiveAcceptsAbsolutePath) {
 
 TEST_F(DirectiveLoadTest, SchemaDirectiveBeatsSibling) {
   // The sibling would reject the document; the directive schema accepts it.
-  write("doc.schema.orchard", "fields {\n  other: string;\n}\n");
+  write("doc.schema.orchard", "other: string;\n");
   write("other.orchard", kSchema);
   write("doc.orchard", "@schema \"other.orchard\"\nname = \"x\";");
 
@@ -138,7 +138,7 @@ TEST_F(DirectiveLoadTest, RedundantSchemaDirectiveWarns) {
 }
 
 TEST_F(DirectiveLoadTest, NonSiblingSchemaDirectiveIsQuiet) {
-  write("doc.schema.orchard", "fields {\n  other: string;\n}\n");
+  write("doc.schema.orchard", "other: string;\n");
   write("other.orchard", kSchema);
   write("doc.orchard", "@schema \"other.orchard\"\nname = \"x\";");
 
@@ -168,7 +168,7 @@ TEST_F(DirectiveLoadTest, NoSchemaSkipsValidation) {
 }
 
 TEST_F(DirectiveLoadTest, NoSchemaIgnoresSibling) {
-  write("doc.schema.orchard", "fields {\n  other: string;\n}\n");
+  write("doc.schema.orchard", "other: string;\n");
   write("doc.orchard", "@no-schema\nname = 1;");
 
   source_map map;
@@ -176,77 +176,43 @@ TEST_F(DirectiveLoadTest, NoSchemaIgnoresSibling) {
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
 }
 
-TEST_F(DirectiveLoadTest, ContainedValidatesAndStripsSchemaBlock) {
-  write("doc.orchard", R"(@contained
-schema {
-  fields {
-    name: string;
-
-    level: int? {
-      default = 2;
-    }
-  }
-}
-name = "x";
-)");
-
-  source_map map;
-  auto doc = load(map, dir / "doc.orchard");
-  ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
-
-  EXPECT_EQ(doc->contents.size(), 2u);
-  EXPECT_EQ(*doc->contents.get("name")->as_string(), "x");
-  // The schema block is stripped before validation, not an unknown key.
-  EXPECT_EQ(doc->contents.get("schema"), nullptr);
-  // Embedded defaults are applied.
-  ASSERT_NE(doc->contents.get("level"), nullptr);
-  EXPECT_EQ(*doc->contents.get("level")->as_int(), 2);
-}
-
-TEST_F(DirectiveLoadTest, ContainedValidatesRestOfDocument) {
-  write("doc.orchard", R"(@contained
-schema {
-  fields {
-    name: string;
-  }
-}
-name = 1;
-extra = 2;
-)");
+TEST_F(DirectiveLoadTest, ContainedParsesAsCustomTagAndFailsToLoad) {
+  // `@contained` was removed in 2.0.0: it lexes and parses as an ordinary
+  // host-defined tag, and `load()` fails closed with `unresolved_directive`
+  // (even when a resolver is supplied).
+  source_map tokens_map;
+  auto id = tokens_map.add("<inline>", "@contained\nname = \"x\";");
+  ASSERT_TRUE(id.has_value());
+  auto tokens = lexer(tokens_map.get(*id).text(), *id).lex();
+  ASSERT_TRUE(tokens.has_value());
+  auto doc = parse_document(*tokens);
+  ASSERT_TRUE(doc.has_value());
+  EXPECT_EQ(doc->directive.kind, schema_directive_kind::custom);
+  EXPECT_EQ(doc->directive.tag, "contained");
 
   source_map map;
-  auto doc = load(map, dir / "doc.orchard");
-  ASSERT_FALSE(doc.has_value());
-  ASSERT_EQ(doc.error().size(), 2u);
-  EXPECT_EQ(doc.error()[0].code, diag_code::type_mismatch);
-  EXPECT_EQ(doc.error()[1].code, diag_code::unknown_key);
-}
+  auto loaded = load(map, "<inline>", "@contained\nname = \"x\";");
+  ASSERT_FALSE(loaded.has_value());
+  ASSERT_FALSE(loaded.error().empty());
+  EXPECT_EQ(loaded.error().front().code, diag_code::unresolved_directive);
+  EXPECT_NE(loaded.error().front().message.find(
+                "@contained was removed in 2.0.0"),
+            std::string::npos);
 
-TEST_F(DirectiveLoadTest, ContainedMissingBlockFails) {
-  write("doc.orchard", "@contained\nname = \"x\";");
-
-  source_map map;
-  auto doc = load(map, dir / "doc.orchard");
-  ASSERT_FALSE(doc.has_value());
-  ASSERT_FALSE(doc.error().empty());
-  EXPECT_EQ(doc.error().front().code, diag_code::missing_schema);
-}
-
-TEST_F(DirectiveLoadTest, ContainedRejectsInvalidEmbeddedSchema) {
-  write("doc.orchard", R"(@contained
-schema {
-  fields {
-    name: wat;
-  }
-}
-name = "x";
-)");
-
-  source_map map;
-  auto doc = load(map, dir / "doc.orchard");
-  ASSERT_FALSE(doc.has_value());
-  ASSERT_FALSE(doc.error().empty());
-  EXPECT_EQ(doc.error().front().code, diag_code::invalid_schema);
+  auto with_resolver =
+      load(map, "<inline>", "@contained\nname = \"x\";",
+           [&](std::string_view, const file_path &)
+               -> std::expected<std::optional<schema>, diagnostics> {
+             return std::unexpected(diagnostics{make_error(
+                 diag_code::unknown_key, no_span, "must not be called")});
+           });
+  ASSERT_FALSE(with_resolver.has_value());
+  ASSERT_FALSE(with_resolver.error().empty());
+  EXPECT_EQ(with_resolver.error().front().code,
+            diag_code::unresolved_directive);
+  EXPECT_NE(with_resolver.error().front().message.find(
+                "@contained was removed in 2.0.0"),
+            std::string::npos);
 }
 
 TEST_F(DirectiveLoadTest, SchemaFileWithDirectiveIsRejected) {
@@ -282,21 +248,6 @@ TEST_F(DirectiveLoadTest, StringLoadSchemaDirectiveResolvesAgainstCwd) {
   source_map map;
   auto doc = load(map, "<inline>", text);
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
-  EXPECT_EQ(*doc->contents.get("name")->as_string(), "x");
-}
-
-TEST_F(DirectiveLoadTest, StringLoadContained) {
-  source_map map;
-  auto doc = load(map, "<inline>", R"(@contained
-schema {
-  fields {
-    name: string;
-  }
-}
-name = "x";
-)");
-  ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
-  EXPECT_EQ(doc->contents.size(), 1u);
   EXPECT_EQ(*doc->contents.get("name")->as_string(), "x");
 }
 
@@ -424,13 +375,12 @@ TEST_F(DirectiveLoadTest, BomPrefixedFileLoadsWithDirective) {
 }
 
 TEST_F(DirectiveLoadTest, LoadedDocumentKeepsDirective) {
-  write("doc.orchard", "@contained\nschema { fields { name: string; } }\n"
-                       "name = \"x\";");
+  write("doc.orchard", "@no-schema\nname = \"x\";");
 
   source_map map;
-  auto contained = load(map, dir / "doc.orchard");
-  ASSERT_TRUE(contained.has_value()) << render_all(contained.error(), map);
-  EXPECT_EQ(contained->directive.kind, schema_directive_kind::contained);
+  auto bare = load(map, dir / "doc.orchard");
+  ASSERT_TRUE(bare.has_value()) << render_all(bare.error(), map);
+  EXPECT_EQ(bare->directive.kind, schema_directive_kind::no_schema);
 
   write("plain.orchard", "name = \"x\";");
   write("plain.schema.orchard", kSchema);

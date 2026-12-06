@@ -139,7 +139,6 @@ TEST(WriterTest, WriteDocumentRoundtripsEveryDirectiveKind) {
       {schema_directive_kind::none, {}, {}},
       {schema_directive_kind::schema_path, "schemas/v.schema.orchard", {}},
       {schema_directive_kind::no_schema, {}, {}},
-      {schema_directive_kind::contained, {}, {}},
       {schema_directive_kind::custom, {}, "cherry"},
   };
 

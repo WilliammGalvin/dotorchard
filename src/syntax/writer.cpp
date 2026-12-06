@@ -295,8 +295,6 @@ std::string directive_prefix(const schema_directive &directive) {
   }
   case schema_directive_kind::no_schema:
     return "@no-schema";
-  case schema_directive_kind::contained:
-    return "@contained";
   case schema_directive_kind::custom:
     return "@" + directive.tag;
   }

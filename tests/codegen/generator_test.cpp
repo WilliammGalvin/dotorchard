@@ -15,34 +15,32 @@ TEST(CodegenTest, DerivesRootNameFromSchemaStem) {
 TEST(CodegenTest, GeneratesStructsAndConverters) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
-fields {
-  name: string;
+name: string;
 
-  class: string?;
+class: string?;
 
-  class_: string?;
+class_: string?;
 
-  opt: int?;
+opt: int?;
 
-  ratio: number?;
+ratio: number?;
 
-  target: table? {
-    cpu: string;
-  }
+target: table? {
+  cpu: string;
+}
 
-  deps: list? {
-    of = "table";
+deps: list? {
+  of = "table";
 
-    path: string;
-  }
+  path: string;
+}
 
-  extras: any?;
+extras: any?;
 
-  values: list?;
+values: list?;
 
-  matrix: list? {
-    of = "list";
-  }
+matrix: list? {
+  of = "list";
 }
 )");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
@@ -91,12 +89,10 @@ TEST(CodegenTest, PropagatesAllowUnknownToGeneratedTables) {
   auto s = parse_schema(map, "<schema>", R"(
 allow_unknown = true;
 
-fields {
-  target: table? {
-    allow_unknown = true;
+target: table? {
+  allow_unknown = true;
 
-    cpu: string?;
-  }
+  cpu: string?;
 }
 )");
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);

@@ -111,9 +111,11 @@ enum class diag_code : std::uint16_t {
   /// declined it.
   unresolved_directive,
   /// \brief A schema file carries a document directive (`@schema`,
-  /// `@no-schema`, `@contained`, or a custom tag). Schema files never
+  /// `@no-schema`, or a custom tag). Schema files never
   /// take directives; directives are document-only.
   directive_in_schema,
+  /// \brief Schema `@import` statements form a cycle.
+  import_cycle,
 };
 
 /// \brief Follow-up context attached to a `diagnostic`.

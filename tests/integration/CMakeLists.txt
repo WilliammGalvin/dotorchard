@@ -1,5 +1,5 @@
 orchard_add_tests(orchard_integration_tests
-  SOURCES pipeline_test.cpp load_test.cpp roundtrip_test.cpp directive_load_test.cpp)
+  SOURCES pipeline_test.cpp load_test.cpp roundtrip_test.cpp directive_load_test.cpp import_test.cpp)
 
 if(TARGET orchard_dot_example)
   add_test(NAME orchard_dot_cli_success
@@ -17,10 +17,6 @@ if(TARGET orchard_dot_example)
   add_test(NAME orchard_dot_cli_no_schema
     COMMAND $<TARGET_FILE:orchard_dot_example>
             ${PROJECT_SOURCE_DIR}/examples/notes.orchard)
-
-  add_test(NAME orchard_dot_cli_contained
-    COMMAND $<TARGET_FILE:orchard_dot_example>
-            ${PROJECT_SOURCE_DIR}/examples/widget.orchard)
 
   add_test(NAME orchard_dot_cli_missing_schema
     COMMAND $<TARGET_FILE:orchard_dot_example>
