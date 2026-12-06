@@ -4,6 +4,10 @@
 
 ### Removed
 
+- The `any` schema type. Schemas have no wildcard type anymore: declare the
+  actual shape, or use a `string` field and parse the contents host-side.
+  `any` in a schema now fails with an `unknown type` error.
+
 - The `@contained` directive and its embedded-schema loading path
   (`schema_directive_kind::contained`, `token_type::directive_contained`,
   and the token-level `schema { ... }` block extraction). A document

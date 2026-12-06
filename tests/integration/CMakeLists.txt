@@ -40,6 +40,14 @@ if(TARGET orchard)
     COMMAND $<TARGET_FILE:orchard> validate
             ${PROJECT_SOURCE_DIR}/examples/harbor/schemas/service.schema.orchard)
 
+  add_test(NAME orchard_cli_validate_harbor_services
+    COMMAND $<TARGET_FILE:orchard> validate
+            ${PROJECT_SOURCE_DIR}/examples/harbor/services/auth.orchard)
+
+  add_test(NAME orchard_cli_validate_harbor_api
+    COMMAND $<TARGET_FILE:orchard> validate
+            ${PROJECT_SOURCE_DIR}/examples/harbor/services/api.orchard)
+
   add_test(NAME orchard_cli_validate_failure
     COMMAND $<TARGET_FILE:orchard> validate
             ${CMAKE_CURRENT_SOURCE_DIR}/invalid_document.orchard)

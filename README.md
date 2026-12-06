@@ -148,7 +148,7 @@ See [`table_reader`](include/orchard/dot/model/convert.hpp) for an example and
 - A schema declares fields flat at the top level. Use
   `name: type;` for a required field, `name: type?;` for an optional one,
   or put a constraint block after the type. Types are `string`, `int`,
-  `float`, `bool`, `list`, `table`, `number` (integer or float), `any`, and
+  `float`, `bool`, `list`, `table`, `number` (integer or float), and
   `timestamp` (an RFC 3339 date-time string such as
   `"2026-01-02T03:04:05Z"`; non-strings fail with `type_mismatch`, bad
   shapes with `invalid_timestamp`).

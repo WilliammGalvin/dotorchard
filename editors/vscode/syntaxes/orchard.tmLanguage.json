@@ -83,7 +83,7 @@
     },
     "builtin-type": {
       "name": "storage.type.orchard",
-      "match": "\\b(string|int|float|number|bool|list|table|any)\\b"
+      "match": "\\b(string|int|float|number|bool|list|table|timestamp)\\b"
     },
     "punctuation": {
       "patterns": [

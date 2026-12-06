@@ -22,7 +22,7 @@
 /// `min`/`max`, `min_length`/`max_length`, `min_items`/`max_items`,
 /// `unique`, `of`, `one_of`, nested `fields`, `allow_unknown`).
 /// Supported types are `string`, `int`, `float`, `number`, `bool`, `list`,
-/// `table`, `any`, and `timestamp`.
+/// `table`, and `timestamp`.
 ///
 /// Top-level `@type NAME BASE [constraints]` declares a reusable alias and
 /// `@enum NAME { member, ... }` declares a string enum (desugared to
@@ -35,9 +35,9 @@ namespace orchard::dot {
 
 /// \brief Declared type of one schema field.
 ///
-/// `number` accepts either an integer or a float; `any` accepts every value
-/// type. Document `integer`/`floating` remain distinct under `number` — both
-/// pass, but no coercion happens.
+/// `number` accepts either an integer or a float. Document
+/// `integer`/`floating` remain distinct under `number` — both pass, but no
+/// coercion happens.
 enum class schema_type : std::uint8_t {
   /// \brief UTF-8 string.
   string,
@@ -53,8 +53,6 @@ enum class schema_type : std::uint8_t {
   list,
   /// \brief Table; members constrained with nested `fields`.
   table,
-  /// \brief Any value type (constraints still apply when given).
-  any,
   /// \brief RFC 3339 date-time, stored as a string.
   timestamp,
 };
@@ -70,7 +68,7 @@ enum class schema_type : std::uint8_t {
 /// \brief Parses a schema-language type name.
 ///
 /// Accepts `"string"`, `"int"`, `"float"`, `"number"`, `"bool"`, `"list"`,
-/// `"table"`, `"any"`, and `"timestamp"`.
+/// `"table"`, and `"timestamp"`.
 ///
 /// \param name Candidate type name.
 /// \returns The matching `schema_type`, or nullopt when unknown.
@@ -80,8 +78,8 @@ parse_schema_type(std::string_view name) noexcept;
 /// \brief Returns true when a document value of type `value` satisfies the
 /// schema type `schema` (before constraint checks).
 ///
-/// `number` matches both integer and float; `any` matches everything;
-/// all other schema types match exactly their document counterpart.
+/// `number` matches both integer and float; all other schema types match
+/// exactly their document counterpart.
 [[nodiscard]] bool matches(schema_type schema, value_type value) noexcept;
 
 /// \brief Constraints for one declared field (or one list element shape).

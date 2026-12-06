@@ -1100,8 +1100,6 @@ std::string_view schema_type_name(schema_type type) noexcept {
     return "list";
   case schema_type::table:
     return "table";
-  case schema_type::any:
-    return "any";
   case schema_type::timestamp:
     return "timestamp";
   }
@@ -1132,9 +1130,6 @@ parse_schema_type(std::string_view name) noexcept {
   if (name == "table")
     return schema_type::table;
 
-  if (name == "any")
-    return schema_type::any;
-
   if (name == "timestamp")
     return schema_type::timestamp;
 
@@ -1159,8 +1154,6 @@ bool matches(schema_type schema, value_type value) noexcept {
     return value == value_type::table;
   case schema_type::timestamp:
     return value == value_type::string;
-  case schema_type::any:
-    return true;
   }
 
   return false;

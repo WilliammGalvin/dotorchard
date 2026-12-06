@@ -113,7 +113,6 @@ std::string scalar_type(schema_type type) {
     return "double";
   case schema_type::boolean:
     return "bool";
-  case schema_type::any:
   case schema_type::list:
   case schema_type::table:
     break;

@@ -35,8 +35,6 @@ deps: list? {
   path: string;
 }
 
-extras: any?;
-
 values: list?;
 
 matrix: list? {
@@ -61,8 +59,6 @@ matrix: list? {
   EXPECT_NE(header.find("std::optional<std::int64_t> opt{};"),
             std::string::npos);
   EXPECT_NE(header.find("std::optional<double> ratio{};"), std::string::npos);
-  EXPECT_NE(header.find("std::optional<::orchard::dot::value> extras{};"),
-            std::string::npos);
   EXPECT_NE(header.find("std::optional<std::vector<::orchard::dot::value>> "
                         "values{};"),
             std::string::npos);

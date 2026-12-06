@@ -480,22 +480,6 @@ ratio: number? {
   EXPECT_EQ(errors.front().code, diag_code::out_of_range);
 }
 
-TEST(ValidatorTest, AnyAcceptsEveryValueKind) {
-  source_map map;
-  auto s = parse_schema(map, "<schema>", R"(
-payload: any?;
-)");
-  ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
-
-  for (const char *text :
-       {"payload = 1;", "payload = 1.5;", "payload = true;",
-        R"(payload = "text";)", "payload = [1, 2];", "payload = { a = 1; };"}) {
-    auto doc = parse_string(map, "<doc>", text);
-    ASSERT_TRUE(doc.has_value()) << render(doc.error(), map);
-    EXPECT_TRUE(validate(*doc, *s).empty()) << text;
-  }
-}
-
 TEST(ValidatorTest, AcceptsValidTimestamps) {
   source_map map;
   auto s = parse_schema(map, "<schema>", "when: timestamp?;");

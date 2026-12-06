@@ -327,15 +327,13 @@ name: string? {
   EXPECT_NE(s.error().front().message.find("default"), std::string::npos);
 }
 
-TEST(SchemaTest, ParsesNumberAndAnyTypes) {
+TEST(SchemaTest, ParsesNumberType) {
   source_map map;
   auto s = parse_schema(map, "<schema>", R"(
 count: number? {
   min = 0;
   max = 10.5;
 }
-
-payload: any?;
 )");
 
   ASSERT_TRUE(s.has_value()) << render_all(s.error(), map);
@@ -344,10 +342,17 @@ payload: any?;
   EXPECT_EQ(count->type, schema_type::number);
   ASSERT_TRUE(count->min.has_value());
   ASSERT_TRUE(count->max.has_value());
+}
 
-  const auto *payload = s->find("payload");
-  ASSERT_NE(payload, nullptr);
-  EXPECT_EQ(payload->type, schema_type::any);
+TEST(SchemaTest, RejectsAnyType) {
+  source_map map;
+  auto s = parse_schema(map, "<schema>", "payload: any?;\n");
+
+  ASSERT_FALSE(s.has_value());
+  ASSERT_FALSE(s.error().empty());
+  EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
+  EXPECT_NE(s.error().front().message.find("unknown type"),
+            std::string::npos);
 }
 
 TEST(SchemaTest, RejectsInvalidNumberDefault) {

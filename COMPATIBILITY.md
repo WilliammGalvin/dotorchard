@@ -14,7 +14,9 @@ Since 2.0, breaking changes to any of the following require a major release:
   and highlighting)
 
 2.0 removed the `@contained` directive and the schema `fields` wrapper; both
-fail with dedicated diagnostics explaining the migration.
+fail with dedicated diagnostics explaining the migration. It also removed
+the `any` schema type (use a declared shape, or a `string` field parsed
+host-side); `any` in a schema now fails with an `unknown type` error.
 
 Minor releases may add compatible features such as schema keys, diagnostics,
 CLI flags, and generated helpers. Patch releases make compatible fixes.
