@@ -40,7 +40,7 @@ protected:
   }
 
 private:
-  // Parses the optional top-of-file schema directive. The lexer strips
+  // Parses the optional top-of-file directive. The lexer strips
   // whitespace and comments, so a directive prefix in the token stream is
   // exactly "directive tokens before any content tokens".
   status _parse_directive(schema_directive &out) {
@@ -63,15 +63,19 @@ private:
     } else if (directive_token.type == token_type::directive_no_schema) {
       out.kind = schema_directive_kind::no_schema;
       out.span = directive_token.span;
-    } else {
+    } else if (directive_token.type == token_type::directive_contained) {
       out.kind = schema_directive_kind::contained;
+      out.span = directive_token.span;
+    } else {
+      out.kind = schema_directive_kind::custom;
+      out.tag = std::string(directive_token.content.substr(1));
       out.span = directive_token.span;
     }
 
     if (_is_directive(_curr().type))
       return std::unexpected(
           make_error(diag_code::unexpected_token, _curr().span,
-                     "at most one schema directive is allowed per file")
+                     "at most one directive is allowed per file")
               .with_note(directive_token.span,
                          "first directive appears here"));
 

@@ -3,8 +3,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <orchard/dot.hpp>
+#include <orchard/dot/schema/schema.hpp>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -186,6 +189,31 @@ TEST_F(PipelineTest, LoadModelAllStringOverloadAggregatesErrors) {
   ASSERT_EQ(result.error().size(), 2u);
   EXPECT_EQ(result.error()[0].code, diag_code::missing_key);
   EXPECT_EQ(result.error()[1].code, diag_code::missing_key);
+}
+
+TEST_F(PipelineTest, LoadModelWithCustomDirectiveResolver) {
+  write("doc.orchard", "@cherry\nname = \"cherry\";\nversion = 3;");
+
+  source_map map;
+  auto parsed = parse_schema(map, "<cherry-schema>", R"(
+fields {
+  name: string;
+  version: int;
+}
+)");
+  ASSERT_TRUE(parsed.has_value()) << render_all(parsed.error(), map);
+
+  auto result = load_model<model>(
+      map, dir / "doc.orchard",
+      [&](std::string_view tag, const file_path &) -> std::optional<schema> {
+        if (tag == "cherry")
+          return *parsed;
+
+        return std::nullopt;
+      });
+  ASSERT_TRUE(result.has_value()) << render_all(result.error(), map);
+  EXPECT_EQ(result->model.name, "cherry");
+  EXPECT_EQ(result->model.version, 3);
 }
 
 TEST_F(PipelineTest, ContentsReadsInSortedOrder) {

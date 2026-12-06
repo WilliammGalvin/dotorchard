@@ -45,11 +45,14 @@ struct document {
 [[nodiscard]] std::expected<value, diagnostic>
 parse(std::span<const token> tokens);
 
-/// \brief Parses tokens, accepting one top-of-file schema directive.
+/// \brief Parses tokens, accepting one top-of-file directive.
 ///
-/// At most one `@schema` / `@no-schema` / `@contained` line may precede the
-/// content; duplicates or directives elsewhere are errors. Directives are
-/// returned in `document::directive`, never in `document::root`.
+/// At most one directive line may precede the content: the primitive
+/// `@schema` / `@no-schema` / `@contained` forms, or a host-defined tag
+/// such as `@cherry`. Duplicates and directives elsewhere are errors.
+/// Directives are returned in `document::directive`, never in
+/// `document::root`; custom tags appear in `directive.tag` without the
+/// leading `@`.
 ///
 /// \param tokens Token stream including the terminating `eof`.
 /// \returns The document (root + directive), or the first syntax error.

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <expected>
+#include <functional>
+#include <optional>
 #include <orchard/dot/base/diagnostic.hpp>
 #include <orchard/dot/base/file_io.hpp>
 #include <orchard/dot/base/source_file.hpp>
@@ -10,6 +12,7 @@
 #include <orchard/dot/schema/schema.hpp>
 #include <orchard/dot/schema/validator.hpp>
 #include <string>
+#include <string_view>
 #include <utility>
 
 /// \file pipeline.hpp
@@ -17,9 +20,11 @@
 ///
 /// This is the only document pipeline. The schema is always resolved from
 /// the document itself: the top-of-file directive (`@schema`, `@no-schema`,
-/// `@contained`) or, when absent, the sibling `<stem>.schema.orchard`
-/// convention. Documents are never silently left unvalidated — resolution
-/// failure is a `missing_schema` error.
+/// `@contained`, or a host-defined `@tag`) or, when absent, the sibling
+/// `<stem>.schema.orchard` convention. Custom tags are deferred to a
+/// `custom_directive_resolver`; without one the load fails closed with
+/// `unresolved_directive`. Documents are never silently left unvalidated —
+/// resolution failure is a `missing_schema` error.
 ///
 /// Every step stores its sources in `map` (which must outlive the result)
 /// and failures aggregate into a `diagnostics` vector for `render_all()`.
@@ -70,6 +75,18 @@ template <class T> struct loaded_model {
   diagnostics warnings;
 };
 
+/// \brief Resolves a host-defined directive tag to a schema.
+///
+/// The library does not assign meaning to custom tags such as `@cherry`;
+/// it only parses them. When `load()` meets one, it calls this resolver
+/// with the tag (without the leading `@`) and the document path (empty
+/// for string loads). Returning a schema links the document to it;
+/// returning `std::nullopt` fails the load with `unresolved_directive`.
+///
+/// The resolver is called during the load and may capture host state.
+using custom_directive_resolver = std::function<std::optional<schema>(
+    std::string_view tag, const file_path &document)>;
+
 /// \brief Loads a document, resolving its schema from its directive/sibling.
 ///
 /// Resolution order:
@@ -80,6 +97,9 @@ template <class T> struct loaded_model {
 /// - `@no-schema`: no validation; the parsed value is returned as-is;
 /// - `@contained`: the schema is embedded in a top-level `schema { ... }`
 ///   table (declaration syntax), stripped before validation;
+/// - `@tag` (host-defined): passed to the `custom_directive_resolver`
+///   overload; without a resolver the load fails with
+///   `unresolved_directive`;
 /// - no directive: the sibling `<stem>.schema.orchard` next to the document
 ///   when one exists, otherwise a `missing_schema` diagnostic (fail-closed).
 ///
@@ -93,11 +113,27 @@ template <class T> struct loaded_model {
 [[nodiscard]] std::expected<loaded_document, diagnostics> load(source_map &map,
                                                     const file_path &document);
 
+/// \brief Loads a document, deferring custom directive tags to `resolve_custom`.
+///
+/// Behaves like the two-argument `load()` for primitive directives, and
+/// calls `resolve_custom(tag, document)` for a custom directive such as
+/// `@cherry`. A `nullopt` result, or a tag the resolver declines, fails
+/// with `unresolved_directive`.
+///
+/// \param map Source map both files are stored in (must outlive the result).
+/// \param document `.orchard` document to load.
+/// \param resolve_custom Host callback that maps a tag to a schema.
+/// \returns The verified document plus warnings, or all errors.
+[[nodiscard]] std::expected<loaded_document, diagnostics>
+load(source_map &map, const file_path &document,
+     const custom_directive_resolver &resolve_custom);
+
 /// \brief String overload of `load()` for in-memory documents.
 ///
 /// `@schema` paths resolve against the current working directory and the
 /// sibling default is unavailable, so a document without a directive fails
-/// with `missing_schema`.
+/// with `missing_schema`. Custom tags fail with `unresolved_directive`
+/// unless the resolver overload is used.
 ///
 /// \param map Source map the text is stored in (must outlive the result).
 /// \param name Display name recorded for diagnostics.
@@ -107,6 +143,20 @@ template <class T> struct loaded_model {
 [[nodiscard]] std::expected<loaded_document, diagnostics> load(source_map &map,
                                                      std::string name,
                                                      std::string text);
+
+/// \brief String overload that defers custom tags to `resolve_custom`.
+///
+/// The resolver receives an empty document path because string loads have
+/// no filesystem location.
+///
+/// \param map Source map the text is stored in (must outlive the result).
+/// \param name Display name recorded for diagnostics.
+/// \param text Document text, including any directive line.
+/// \param resolve_custom Host callback that maps a tag to a schema.
+/// \returns The verified document plus warnings, or all errors.
+[[nodiscard]] std::expected<loaded_document, diagnostics>
+load(source_map &map, std::string name, std::string text,
+     const custom_directive_resolver &resolve_custom);
 
 /// \brief Verifies and converts to `T` in one step.
 ///
@@ -191,6 +241,103 @@ template <class T>
 [[nodiscard]] std::expected<loaded_model<T>, diagnostics>
 load_model_all(source_map &map, std::string name, std::string text) {
   auto doc = load(map, std::move(name), std::move(text));
+  if (!doc)
+    return std::unexpected(std::move(doc.error()));
+
+  auto model = from_value_all<T>(doc->contents);
+  if (!model)
+    return std::unexpected(std::move(model.error()));
+
+  return loaded_model<T>{std::move(*model), std::move(doc->warnings)};
+}
+
+/// \brief `load_model<T>()` with a custom-directive resolver.
+///
+/// Equivalent to the resolver `load()` overload followed by
+/// `from_value<T>()`.
+///
+/// \tparam T Destination type (needs a `from_value` overload).
+/// \param map Source map both files are stored in.
+/// \param document `.orchard` document to load.
+/// \param resolve_custom Host callback that maps a directive tag to a schema.
+/// \returns The converted model plus warnings, or all
+///   load/validation/conversion errors.
+template <class T>
+[[nodiscard]] std::expected<loaded_model<T>, diagnostics>
+load_model(source_map &map, const file_path &document,
+           const custom_directive_resolver &resolve_custom) {
+  auto doc = load(map, document, resolve_custom);
+  if (!doc)
+    return std::unexpected(std::move(doc.error()));
+
+  auto model = from_value<T>(doc->contents);
+  if (!model)
+    return std::unexpected(diagnostics{std::move(model.error())});
+
+  return loaded_model<T>{std::move(*model), std::move(doc->warnings)};
+}
+
+/// \brief String overload of `load_model<T>()` with a resolver.
+///
+/// \tparam T Destination type (needs a `from_value` overload).
+/// \param map Source map the text is stored in.
+/// \param name Display name recorded for diagnostics.
+/// \param text Document text, including any directive line.
+/// \param resolve_custom Host callback that maps a directive tag to a schema.
+/// \returns The converted model plus warnings, or all
+///   load/validation/conversion errors.
+template <class T>
+[[nodiscard]] std::expected<loaded_model<T>, diagnostics>
+load_model(source_map &map, std::string name, std::string text,
+           const custom_directive_resolver &resolve_custom) {
+  auto doc = load(map, std::move(name), std::move(text), resolve_custom);
+  if (!doc)
+    return std::unexpected(std::move(doc.error()));
+
+  auto model = from_value<T>(doc->contents);
+  if (!model)
+    return std::unexpected(diagnostics{std::move(model.error())});
+
+  return loaded_model<T>{std::move(*model), std::move(doc->warnings)};
+}
+
+/// \brief `load_model_all<T>()` with a custom-directive resolver.
+///
+/// \tparam T Destination type (needs a `from_value_all` overload).
+/// \param map Source map both files are stored in.
+/// \param document `.orchard` document to load.
+/// \param resolve_custom Host callback that maps a directive tag to a schema.
+/// \returns The converted model plus warnings, or all
+///   load/validation/conversion errors.
+template <class T>
+[[nodiscard]] std::expected<loaded_model<T>, diagnostics>
+load_model_all(source_map &map, const file_path &document,
+               const custom_directive_resolver &resolve_custom) {
+  auto doc = load(map, document, resolve_custom);
+  if (!doc)
+    return std::unexpected(std::move(doc.error()));
+
+  auto model = from_value_all<T>(doc->contents);
+  if (!model)
+    return std::unexpected(std::move(model.error()));
+
+  return loaded_model<T>{std::move(*model), std::move(doc->warnings)};
+}
+
+/// \brief String overload of `load_model_all<T>()` with a resolver.
+///
+/// \tparam T Destination type (needs a `from_value_all` overload).
+/// \param map Source map the text is stored in.
+/// \param name Display name recorded for diagnostics.
+/// \param text Document text, including any directive line.
+/// \param resolve_custom Host callback that maps a directive tag to a schema.
+/// \returns The converted model plus warnings, or all
+///   load/validation/conversion errors.
+template <class T>
+[[nodiscard]] std::expected<loaded_model<T>, diagnostics>
+load_model_all(source_map &map, std::string name, std::string text,
+               const custom_directive_resolver &resolve_custom) {
+  auto doc = load(map, std::move(name), std::move(text), resolve_custom);
   if (!doc)
     return std::unexpected(std::move(doc.error()));
 

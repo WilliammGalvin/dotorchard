@@ -107,6 +107,9 @@ enum class diag_code : std::uint16_t {
   /// \brief `@schema` points at the sibling schema the loader would find
   /// without a directive. Always a `warning`; the load still succeeds.
   redundant_directive,
+  /// \brief A custom directive tag had no host resolver, or the resolver
+  /// declined it.
+  unresolved_directive,
 };
 
 /// \brief Follow-up context attached to a `diagnostic`.

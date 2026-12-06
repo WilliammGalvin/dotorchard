@@ -161,10 +161,15 @@ lexer::lex_result lexer::_lex_directive() {
     type = token_type::directive_no_schema;
   else if (word == "contained")
     type = token_type::directive_contained;
+  else if (!word.empty() && is_ident_start(word.front()))
+    // Host-defined tag: the loader compares the tag and resolves it.
+    type = token_type::directive_custom;
   else
     return std::unexpected(make_error(
         diag_code::unexpected_character, _span(begin, _pos),
-        "unknown directive '@" + std::string(word) + "'"));
+        "invalid directive '" +
+            std::string(_source.substr(begin, _pos - begin)) +
+            "': a tag must start with a letter or '_'"));
 
   return _make(type, begin);
 }

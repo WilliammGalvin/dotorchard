@@ -304,8 +304,8 @@ if (has_errors(errors)) {
 
 Documents declare which schema validates them with a top-of-file directive.
 Only whitespace and `#` comments may precede the directive. At most one
-directive is allowed per file: duplicates, combinations, and any other
-`@`-prefixed line are errors. Schema files themselves never take directives;
+directive is allowed per file: duplicates, combinations, and directives
+anywhere else are errors. Schema files themselves never take directives;
 directives are document-only.
 
 | Directive | Meaning |
@@ -313,12 +313,30 @@ directives are document-only.
 | `@schema "relative/path"` | Validate against the schema at the given path, resolved relative to the document file's directory (the current working directory for string/stdin loads). |
 | `@no-schema` | Explicit opt-out: parse only, with no validation. |
 | `@contained` | The file carries its own rules in a top-level `schema { fields { ... } }` table written in the normal 1.0 declaration syntax (`name: type`, `name: type?`); the block must be present or loading fails. Embedded defaults are applied like a separate schema file. |
+| `@tag` | Host-defined tag such as `@cherry`. The library only parses it; linking is deferred to the caller. |
 
 ```orchard
 @schema "cherry.schema.orchard"
 
 name = "cherry";
 ```
+
+Custom tags are preserved in `document::directive.tag` (without the `@`),
+so a host can compare the tag with a string and choose a schema. The
+convenience overload of `load()` takes a `custom_directive_resolver`:
+
+```cpp
+source_map map;
+auto doc = load(map, "Cherryfile.orchard",
+                [&](std::string_view tag, const file_path&) {
+                  if (tag == "cherry")
+                    return std::optional<schema>{cherry_build_schema};
+                  return std::optional<schema>{};
+                });
+```
+
+Without a resolver, a custom tag fails closed with
+`unresolved_directive`; it never falls back to a sibling schema.
 
 When a document has no directive, the loader falls back to a sibling
 `<stem>.schema.orchard` next to the document file when one exists. Otherwise

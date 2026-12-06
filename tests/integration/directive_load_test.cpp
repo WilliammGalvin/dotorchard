@@ -2,8 +2,11 @@
 
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <orchard/dot.hpp>
+#include <orchard/dot/schema/schema.hpp>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -295,6 +298,86 @@ name = "x";
   ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
   EXPECT_EQ(doc->contents.size(), 1u);
   EXPECT_EQ(*doc->contents.get("name")->as_string(), "x");
+}
+
+TEST_F(DirectiveLoadTest, CustomDirectiveNeedsHostResolver) {
+  write("doc.orchard", "@cherry\nname = \"x\";");
+
+  source_map map;
+  auto doc = load(map, dir / "doc.orchard");
+  ASSERT_FALSE(doc.has_value());
+  ASSERT_FALSE(doc.error().empty());
+  EXPECT_EQ(doc.error().front().code, diag_code::unresolved_directive);
+}
+
+TEST_F(DirectiveLoadTest, CustomDirectiveResolvesThroughHost) {
+  write("doc.orchard", "@cherry\nname = \"x\";");
+
+  source_map map;
+  auto parsed = parse_schema(map, "<cherry-schema>", kSchema);
+  ASSERT_TRUE(parsed.has_value()) << render_all(parsed.error(), map);
+
+  std::string seen_tag;
+  file_path seen_document;
+  auto doc = load(map, dir / "doc.orchard",
+                  [&](std::string_view tag, const file_path &document)
+                      -> std::optional<schema> {
+                    seen_tag = std::string(tag);
+                    seen_document = document;
+                    if (tag != "cherry")
+                      return std::nullopt;
+
+                    return *parsed;
+                  });
+  ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
+
+  EXPECT_EQ(seen_tag, "cherry");
+  EXPECT_EQ(seen_document, dir / "doc.orchard");
+  EXPECT_EQ(*doc->contents.get("name")->as_string(), "x");
+  ASSERT_NE(doc->contents.get("level"), nullptr);
+  EXPECT_EQ(*doc->contents.get("level")->as_int(), 2);
+}
+
+TEST_F(DirectiveLoadTest, CustomDirectiveDeclinedByHostFails) {
+  write("doc.orchard", "@cherry\nname = \"x\";");
+
+  source_map map;
+  auto doc = load(
+      map, dir / "doc.orchard",
+      [](std::string_view, const file_path &) -> std::optional<schema> {
+        return std::nullopt;
+      });
+  ASSERT_FALSE(doc.has_value());
+  ASSERT_FALSE(doc.error().empty());
+  EXPECT_EQ(doc.error().front().code, diag_code::unresolved_directive);
+}
+
+TEST_F(DirectiveLoadTest, CustomDirectiveDoesNotFallBackToSibling) {
+  write("doc.schema.orchard", kSchema);
+  write("doc.orchard", "@cherry\nname = 1;");
+
+  source_map map;
+  auto doc = load(map, dir / "doc.orchard");
+  ASSERT_FALSE(doc.has_value());
+  ASSERT_FALSE(doc.error().empty());
+  EXPECT_EQ(doc.error().front().code, diag_code::unresolved_directive);
+}
+
+TEST_F(DirectiveLoadTest, StringLoadCustomDirectiveResolvesThroughHost) {
+  source_map map;
+  auto parsed = parse_schema(map, "<cherry-schema>", kSchema);
+  ASSERT_TRUE(parsed.has_value()) << render_all(parsed.error(), map);
+
+  auto doc = load(map, "<inline>", "@cherry\nname = \"x\";",
+                  [&](std::string_view tag, const file_path &document)
+                      -> std::optional<schema> {
+                    EXPECT_EQ(tag, "cherry");
+                    EXPECT_TRUE(document.empty());
+                    return *parsed;
+                  });
+  ASSERT_TRUE(doc.has_value()) << render_all(doc.error(), map);
+  EXPECT_EQ(*doc->contents.get("name")->as_string(), "x");
+  EXPECT_EQ(*doc->contents.get("level")->as_int(), 2);
 }
 
 } // namespace

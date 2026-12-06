@@ -46,9 +46,19 @@ TEST(DirectiveLexerTest, LexesNoSchemaAndContained) {
   EXPECT_EQ((*contained)[0].content, "@contained");
 }
 
-TEST(DirectiveLexerTest, RejectsUnknownDirectives) {
-  for (const char *text : {"@foo", "@schemajunk", "@schema-foo", "@no_schema",
-                           "@containedx", "@Schema", "@", "@123"}) {
+TEST(DirectiveLexerTest, LexesCustomDirectiveTags) {
+  for (const char *tag : {"foo", "schemajunk", "schema-foo", "no_schema",
+                          "containedx", "Schema", "_private", "cherry2"}) {
+    auto tokens = lexer(std::string("@") + tag, 0).lex();
+    ASSERT_TRUE(tokens.has_value()) << tag;
+    ASSERT_EQ(tokens->size(), 2u) << tag;
+    EXPECT_EQ((*tokens)[0].type, token_type::directive_custom) << tag;
+    EXPECT_EQ((*tokens)[0].content, std::string("@") + tag) << tag;
+  }
+}
+
+TEST(DirectiveLexerTest, RejectsMalformedDirectives) {
+  for (const char *text : {"@", "@123", "@-foo"}) {
     auto tokens = lexer(text, 0).lex();
     ASSERT_FALSE(tokens.has_value()) << text;
     EXPECT_EQ(tokens.error().code, diag_code::unexpected_character) << text;
@@ -101,6 +111,21 @@ TEST(DirectiveParserTest, ParsesNoSchemaAndContained) {
   EXPECT_NE(contained->root.as_table()->get("name"), nullptr);
 }
 
+TEST(DirectiveParserTest, ParsesCustomDirectiveTag) {
+  auto doc = parse_text("@cherry\nname = \"x\";");
+  ASSERT_TRUE(doc.has_value());
+
+  EXPECT_EQ(doc->directive.kind, schema_directive_kind::custom);
+  EXPECT_EQ(doc->directive.tag, "cherry");
+  EXPECT_TRUE(doc->directive.path.empty());
+  EXPECT_TRUE(doc->directive.span.size() > 0);
+
+  const auto *root = doc->root.as_table();
+  ASSERT_NE(root, nullptr);
+  EXPECT_EQ(root->size(), 1u);
+  EXPECT_EQ(root->get("cherry"), nullptr);
+}
+
 TEST(DirectiveParserTest, DefaultsToNone) {
   auto doc = parse_text("a = 1;");
   ASSERT_TRUE(doc.has_value());
@@ -145,7 +170,10 @@ TEST(DirectiveParserTest, RejectsDuplicateOrCombinedDirectives) {
                            "@contained @no-schema",
                            "@schema \"a\" @schema \"b\"",
                            "@schema \"a\" @no-schema",
-                           "@no-schema @no-schema"}) {
+                           "@no-schema @no-schema",
+                           "@cherry @no-schema",
+                           "@no-schema @cherry",
+                           "@cherry @cherry"}) {
     auto doc = parse_text(text);
     ASSERT_FALSE(doc.has_value()) << text;
     EXPECT_EQ(doc.error().code, diag_code::unexpected_token) << text;
@@ -156,7 +184,8 @@ TEST(DirectiveParserTest, RejectsDirectiveAfterContent) {
   for (const char *text : {"a = 1; @no-schema",
                            "a = 1; @schema \"s.orchard\"",
                            "target { cpu = \"x\"; } @contained",
-                           "a = 1; @contained"}) {
+                           "a = 1; @contained",
+                           "a = 1; @cherry"}) {
     auto doc = parse_text(text);
     ASSERT_FALSE(doc.has_value()) << text;
     EXPECT_EQ(doc.error().code, diag_code::unexpected_token) << text;
@@ -175,6 +204,14 @@ TEST(DirectiveParserTest, RejectsDirectiveInsideTablesAndValues) {
   auto in_list = parse_text("a = [@no-schema];");
   ASSERT_FALSE(in_list.has_value());
   EXPECT_EQ(in_list.error().code, diag_code::unexpected_token);
+
+  auto custom_in_table = parse_text("target { @cherry }");
+  ASSERT_FALSE(custom_in_table.has_value());
+  EXPECT_EQ(custom_in_table.error().code, diag_code::unexpected_token);
+
+  auto custom_in_value = parse_text("a = @cherry;");
+  ASSERT_FALSE(custom_in_value.has_value());
+  EXPECT_EQ(custom_in_value.error().code, diag_code::unexpected_token);
 }
 
 TEST(DirectiveParserTest, LegacyParseKeepsWorkingWithDirectives) {

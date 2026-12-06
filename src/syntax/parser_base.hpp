@@ -98,13 +98,14 @@ protected:
   static constexpr bool _is_directive(token_type type) noexcept {
     return type == token_type::directive_schema ||
            type == token_type::directive_no_schema ||
-           type == token_type::directive_contained;
+           type == token_type::directive_contained ||
+           type == token_type::directive_custom;
   }
 
   std::unexpected<diagnostic> _fail_misplaced_directive() const {
     return std::unexpected(make_error(
         diag_code::unexpected_token, _curr().span,
-        "schema directive '" + std::string(_curr().content) +
+        "directive '" + std::string(_curr().content) +
             "' must appear at the top of the file before any content"));
   }
 

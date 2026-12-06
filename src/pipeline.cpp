@@ -235,11 +235,16 @@ token_list strip_block(const token_list &tokens, const schema_block &block) {
 
 // Shared core for both load overloads. `base` is the directory `@schema`
 // paths resolve against (empty for string loads: the working directory).
-// `sibling` is the fallback schema path when there is no directive, or
-// nullopt when the sibling default is unavailable (string loads).
+// `document` is the document path passed to a custom directive resolver
+// (empty for string loads). `sibling` is the fallback schema path when
+// there is no directive, or nullopt when the sibling default is unavailable
+// (string loads). `resolve_custom` is null when the caller supplied no
+// custom-tag resolver.
 std::expected<loaded_document, diagnostics>
 resolve(source_map &map, token_list tokens, const file_path &base,
-             std::optional<file_path> sibling, const std::string &display) {
+        const file_path &document, std::optional<file_path> sibling,
+        const std::string &display,
+        const custom_directive_resolver *resolve_custom) {
   const bool contained = !tokens.empty() &&
                          tokens[0].type == token_type::directive_contained;
   if (contained) {
@@ -307,6 +312,29 @@ resolve(source_map &map, token_list tokens, const file_path &base,
     // Handled above; unreachable.
     return loaded_document{contents{std::move(doc->root)}, {}};
 
+  case schema_directive_kind::custom: {
+    const schema_directive directive = doc->directive;
+    if (!resolve_custom || !*resolve_custom)
+      return std::unexpected(single(make_error(
+          diag_code::unresolved_directive, directive.span,
+          "custom directive '@" + directive.tag +
+              "' requires a host resolver; use the load() overload that "
+              "accepts a custom_directive_resolver")));
+
+    auto resolved = (*resolve_custom)(directive.tag, document);
+    if (!resolved)
+      return std::unexpected(single(make_error(
+          diag_code::unresolved_directive, directive.span,
+          "host resolver did not resolve custom directive '@" +
+              directive.tag + "'")));
+
+    auto validated = apply_and_validate(std::move(doc->root), *resolved);
+    if (!validated)
+      return std::unexpected(std::move(validated.error()));
+
+    return loaded_document{contents{std::move(*validated)}, {}};
+  }
+
   case schema_directive_kind::none:
     break;
   }
@@ -339,8 +367,11 @@ resolve(source_map &map, token_list tokens, const file_path &base,
 
 } // namespace
 
-std::expected<loaded_document, diagnostics> load(source_map &map,
-                                            const file_path &document) {
+namespace {
+
+std::expected<loaded_document, diagnostics>
+load_file_impl(source_map &map, const file_path &document,
+               const custom_directive_resolver *resolve_custom) {
   if (document.extension() != ".orchard")
     return std::unexpected(
         single(make_io_error(document, io_error::not_orchard_file)));
@@ -354,12 +385,14 @@ std::expected<loaded_document, diagnostics> load(source_map &map,
   if (!tokens)
     return std::unexpected(single(std::move(tokens.error())));
 
-  return resolve(map, std::move(*tokens), document.parent_path(),
-                     sibling_schema_path(document), document.string());
+  return resolve(map, std::move(*tokens), document.parent_path(), document,
+                 sibling_schema_path(document), document.string(),
+                 resolve_custom);
 }
 
-std::expected<loaded_document, diagnostics> load(source_map &map, std::string name,
-                                            std::string text) {
+std::expected<loaded_document, diagnostics>
+load_string_impl(source_map &map, std::string name, std::string text,
+                 const custom_directive_resolver *resolve_custom) {
   const std::string display = name;
   auto id = map.add(std::move(name), std::move(text));
   if (!id)
@@ -370,8 +403,33 @@ std::expected<loaded_document, diagnostics> load(source_map &map, std::string na
   if (!tokens)
     return std::unexpected(single(std::move(tokens.error())));
 
-  return resolve(map, std::move(*tokens), file_path{}, std::nullopt,
-                     display);
+  return resolve(map, std::move(*tokens), file_path{}, file_path{},
+                 std::nullopt, display, resolve_custom);
+}
+
+} // namespace
+
+std::expected<loaded_document, diagnostics> load(source_map &map,
+                                            const file_path &document) {
+  return load_file_impl(map, document, nullptr);
+}
+
+std::expected<loaded_document, diagnostics>
+load(source_map &map, const file_path &document,
+     const custom_directive_resolver &resolve_custom) {
+  return load_file_impl(map, document, &resolve_custom);
+}
+
+std::expected<loaded_document, diagnostics> load(source_map &map, std::string name,
+                                            std::string text) {
+  return load_string_impl(map, std::move(name), std::move(text), nullptr);
+}
+
+std::expected<loaded_document, diagnostics>
+load(source_map &map, std::string name, std::string text,
+     const custom_directive_resolver &resolve_custom) {
+  return load_string_impl(map, std::move(name), std::move(text),
+                          &resolve_custom);
 }
 
 } // namespace orchard::dot
