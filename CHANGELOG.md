@@ -79,6 +79,9 @@
   validate` checks documents and `*.schema.orchard` schemas (silent on
   success, rendered diagnostics and exit 1 on failure, exit 2 on usage
   errors; `-` reads stdin), and `orchard gen` mirrors `orchard-dot-gen`.
+  The CLI is built on petal from a declarative `orchard.cli.orchard`
+  spec (needs `PETAL_SOURCE_DIR` or an installed petal; otherwise the
+  target is skipped and the hand-rolled `example` CLI covers validation).
 
 ## 1.0.0 - 2026-12-04
 

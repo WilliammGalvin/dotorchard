@@ -60,8 +60,9 @@ when given `-` instead of a path. Add `--check` to check the document
 without printing it. See [examples](examples/README.md) for each way to
 load a document.
 
-For everyday use, install the `orchard` CLI (`cmake --install build`)
-and validate with `orchard validate <file.orchard>` (documents and
+For everyday use, install the `orchard` CLI (`cmake --install build`;
+requires petal — point `PETAL_SOURCE_DIR` at a checkout or install petal
+first) and validate with `orchard validate <file.orchard>` (documents and
 `*.schema.orchard` schemas alike, silent on success) or generate headers
 with `orchard gen`.
 

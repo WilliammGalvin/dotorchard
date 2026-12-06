@@ -56,7 +56,7 @@ if(TARGET orchard)
 
   add_test(NAME orchard_cli_validate_bad_schema
     COMMAND $<TARGET_FILE:orchard> validate
-            ${CMAKE_CURRENT_SOURCE_DIR}/invalid_schema.orchard)
+            ${CMAKE_CURRENT_SOURCE_DIR}/invalid_schema.schema.orchard)
   set_tests_properties(orchard_cli_validate_bad_schema PROPERTIES
     WILL_FAIL TRUE)
 

@@ -1,4 +1,6 @@
-#include "generator.hpp"
+// orchard CLI, built on petal: the interface is declared in
+// orchard.cli.orchard and generated at build time; the handlers below
+// implement it with orchard::dot (plus orchard_codegen for `gen`).
 
 #include <filesystem>
 #include <fstream>
@@ -7,40 +9,15 @@
 #include <orchard/dot.hpp>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#include "generator.hpp"
+#include "orchard.cli.hpp"
+
+namespace orchard_cli {
+
 namespace {
-
-void print_usage(std::ostream &out) {
-  out << "usage: orchard <command> [options]\n"
-      << "\n"
-      << "commands:\n"
-      << "  validate (<document.orchard> | <schema.orchard> | -)\n"
-      << "      validate a document or schema (reads stdin with -)\n"
-      << "  gen <schema.orchard> [--name ROOT] [--namespace NS]\n"
-      << "      [-o/--output FILE]\n"
-      << "      generate C++ structs from a schema (stdout by default)\n"
-      << "  -h, --help  show this help\n";
-}
-
-void print_validate_usage(std::ostream &out) {
-  out << "usage: orchard validate (<document.orchard> | <schema.orchard> | "
-         "-)\n"
-      << "\n"
-      << "Files named *.schema.orchard are checked as schemas; anything else\n"
-      << "is loaded as a document (schema from the directive or sibling).\n"
-      << "- reads the document from standard input.\n";
-}
-
-void print_gen_usage(std::ostream &out) {
-  out << "usage: orchard gen <schema.orchard> [options]\n"
-      << "\n"
-      << "options:\n"
-      << "  --name <root>       root struct name (default: schema file stem)\n"
-      << "  --namespace <ns>    generated namespace (default: none)\n"
-      << "  -o, --output <file> write header to a file (default: stdout)\n"
-      << "  -h, --help          show this help\n";
-}
 
 bool is_schema_path(const orchard::dot::file_path &path) {
   const std::string name = path.filename().string();
@@ -53,30 +30,17 @@ std::string read_stdin() {
                      std::istreambuf_iterator<char>());
 }
 
-int run_validate(const std::vector<std::string> &args) {
-  const char *path_arg = nullptr;
+} // namespace
 
-  for (const auto &arg : args) {
-    if (arg == "-h" || arg == "--help") {
-      print_validate_usage(std::cout);
-      return 0;
-    }
+int cmd_validate(const petal::command_context &ctx) {
+  const auto positionals = ctx.positionals();
+  if (positionals.empty())
+    return petal::exit_usage;
 
-    if (!path_arg)
-      path_arg = arg.c_str();
-    else {
-      print_validate_usage(std::cerr);
-      return 2;
-    }
-  }
-
-  if (!path_arg) {
-    print_validate_usage(std::cerr);
-    return 2;
-  }
+  const std::string input{positionals[0]};
 
   orchard::dot::source_map map;
-  if (std::string_view(path_arg) == "-") {
+  if (input == "-") {
     // String loads resolve `@schema` against the working directory and
     // have no sibling default; custom tags fail closed without a host
     // resolver, which this CLI does not supply.
@@ -90,7 +54,7 @@ int run_validate(const std::vector<std::string> &args) {
     return 0;
   }
 
-  const orchard::dot::file_path path = path_arg;
+  const orchard::dot::file_path path = input;
   if (is_schema_path(path)) {
     auto schema = orchard::dot::load_schema(map, path);
     if (!schema) {
@@ -110,59 +74,24 @@ int run_validate(const std::vector<std::string> &args) {
   return 0;
 }
 
-int run_gen(const std::vector<std::string> &args) {
-  std::filesystem::path schema_path;
+int cmd_gen(const petal::command_context &ctx) {
+  const auto positionals = ctx.positionals();
+  if (positionals.empty())
+    return petal::exit_usage;
+
+  const std::filesystem::path schema_path{std::string(positionals[0])};
+
   std::string root_name;
+  if (const auto name = ctx.value("name"); name.has_value())
+    root_name = std::string(*name);
+
   std::string namespace_name;
+  if (const auto space = ctx.value("namespace"); space.has_value())
+    namespace_name = std::string(*space);
+
   std::optional<std::filesystem::path> output_path;
-
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    const std::string &arg = args[i];
-
-    if (arg == "-h" || arg == "--help") {
-      print_gen_usage(std::cout);
-      return 0;
-    }
-
-    if (arg == "--name") {
-      if (i + 1 >= args.size()) {
-        print_gen_usage(std::cerr);
-        return 2;
-      }
-      root_name = args[++i];
-      continue;
-    }
-
-    if (arg == "--namespace") {
-      if (i + 1 >= args.size()) {
-        print_gen_usage(std::cerr);
-        return 2;
-      }
-      namespace_name = args[++i];
-      continue;
-    }
-
-    if (arg == "-o" || arg == "--output") {
-      if (i + 1 >= args.size()) {
-        print_gen_usage(std::cerr);
-        return 2;
-      }
-      output_path = args[++i];
-      continue;
-    }
-
-    if (!schema_path.empty()) {
-      print_gen_usage(std::cerr);
-      return 2;
-    }
-
-    schema_path = arg;
-  }
-
-  if (schema_path.empty()) {
-    print_gen_usage(std::cerr);
-    return 2;
-  }
+  if (const auto out = ctx.value("output"); out.has_value())
+    output_path = std::string(*out);
 
   orchard::dot::source_map map;
   auto schema = orchard::dot::load_schema(map, schema_path);
@@ -199,30 +128,6 @@ int run_gen(const std::vector<std::string> &args) {
   return 0;
 }
 
-} // namespace
+} // namespace orchard_cli
 
-int main(int argc, char **argv) {
-  if (argc < 2) {
-    print_usage(std::cerr);
-    return 2;
-  }
-
-  const std::string command = argv[1];
-  if (command == "-h" || command == "--help") {
-    print_usage(std::cout);
-    return 0;
-  }
-
-  std::vector<std::string> rest;
-  for (int i = 2; i < argc; ++i)
-    rest.emplace_back(argv[i]);
-
-  if (command == "validate")
-    return run_validate(rest);
-
-  if (command == "gen")
-    return run_gen(rest);
-
-  print_usage(std::cerr);
-  return 2;
-}
+int main(int argc, char **argv) { return orchard_cli::run(argc, argv); }

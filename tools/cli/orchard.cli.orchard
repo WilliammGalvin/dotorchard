@@ -1,0 +1,53 @@
+# orchard command-line interface, declared for petal codegen.
+# Keep `version` in sync with orchard::dot::version_string.
+@cli
+name = "orchard";
+namespace = "orchard_cli";
+description = "Validate .orchard documents and schemas; generate C++ structs.";
+version = "2.0.0";
+
+commands = [
+  {
+    name = "validate";
+    description = "Validate a document or schema (silent on success)";
+    positionals = [
+      {
+        name = "path";
+        description = "Document, *.schema.orchard file, or - for stdin";
+        required = true;
+      },
+    ];
+  },
+  {
+    name = "gen";
+    description = "Generate C++ structs from a schema (stdout by default)";
+    options = [
+      {
+        long = "name";
+        value_name = "ROOT";
+        description = "Root struct name (default: schema file stem)";
+        takes_value = true;
+      },
+      {
+        long = "namespace";
+        value_name = "NS";
+        description = "Generated namespace (default: none)";
+        takes_value = true;
+      },
+      {
+        long = "output";
+        short = "o";
+        value_name = "FILE";
+        description = "Write header to a file (default: stdout)";
+        takes_value = true;
+      },
+    ];
+    positionals = [
+      {
+        name = "schema";
+        description = "Schema file";
+        required = true;
+      },
+    ];
+  },
+];
