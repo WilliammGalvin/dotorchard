@@ -1,0 +1,36 @@
+app {
+  name = "example";
+  version = "0.1.0";
+  debug = false;
+}
+
+server {
+  host = "127.0.0.1";
+  port = 8080;
+  workers = 4;
+  timeout = 30.5;
+  tls = false;
+}
+
+database {
+  engine = "postgres";
+  host = "db.internal";
+  port = 5432;
+  name = "app_db";
+  pool_size = 10;
+  options = ["sslmode=require", "connect_timeout=10"];
+}
+
+logging {
+  level = "info";
+  file = "/var/log/app.log";
+  rotate = true;
+  max_files = 5;
+}
+
+features = ["auth", "metrics", "tracing"];
+
+limits {
+  rate = 100.0;
+  burst = 250;
+}

@@ -226,5 +226,12 @@ separate build-time tool; applications link only the library. A
 dependency-free language server (`dotorchard lsp`, in `tools/`) serves
 live diagnostics to the VSCode and Neovim clients in `editors/`.
 
+## Benchmarks
+
+`.orchard` vs JSON vs TOML on equivalent documents (parse, validated
+load, scaling to ~1 MB): in-memory parse leads JSON and TOML, loaded cost
+is validation cost, and generated models match hand-written ones. Machine
+context, full tables, and fixtures live in [benchmarks/](benchmarks/).
+
 [Compatibility policy](COMPATIBILITY.md) · [Release history](CHANGELOG.md) ·
 [MIT license](LICENSE)

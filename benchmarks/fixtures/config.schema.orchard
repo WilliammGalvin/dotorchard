@@ -1,0 +1,87 @@
+fields {
+  app: table {
+    name: string {
+      min_length = 1;
+    }
+
+    version: string;
+
+    debug: bool;
+  }
+
+  server: table {
+    host: string {
+      min_length = 1;
+    }
+
+    port: int {
+      min = 1;
+      max = 65535;
+    }
+
+    workers: int {
+      min = 1;
+    }
+
+    timeout: float {
+      min = 0.0;
+    }
+
+    tls: bool;
+  }
+
+  database: table {
+    engine: string {
+      one_of = ["postgres", "mysql", "sqlite"];
+    }
+
+    host: string;
+
+    port: int {
+      min = 1;
+      max = 65535;
+    }
+
+    name: string;
+
+    pool_size: int {
+      min = 1;
+    }
+
+    options: list {
+      of = "string";
+      min_items = 1;
+      unique = true;
+    }
+  }
+
+  logging: table {
+    level: string {
+      one_of = ["debug", "info", "warn", "error"];
+    }
+
+    file: string;
+
+    rotate: bool;
+
+    max_files: int {
+      min = 1;
+    }
+  }
+
+  features: list {
+    of = "string";
+    min_items = 1;
+    unique = true;
+  }
+
+  limits: table {
+    rate: float {
+      min = 0.0;
+    }
+
+    burst: int {
+      min = 0;
+    }
+  }
+}

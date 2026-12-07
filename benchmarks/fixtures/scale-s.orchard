@@ -1,0 +1,112 @@
+@schema "scale.schema.orchard"
+
+app {
+  name = "example";
+  version = "0.1.0";
+  debug = false;
+}
+
+server {
+  host = "127.0.0.1";
+  port = 8080;
+  workers = 4;
+  timeout = 30.50;
+  tls = false;
+}
+
+database {
+  engine = "postgres";
+  host = "db.internal";
+  port = 5432;
+  name = "app_db";
+  pool_size = 10;
+  options = ["sslmode=require", "connect_timeout=10"];
+}
+
+logging {
+  level = "info";
+  file = "/var/log/app.log";
+  rotate = true;
+  max_files = 5;
+}
+
+features = [
+  "feature-00000-notify",
+  "feature-00001-auth",
+  "feature-00002-queue",
+  "feature-00003-metrics",
+  "feature-00004-cache",
+  "feature-00005-tracing",
+  "feature-00006-metrics",
+  "feature-00007-audit",
+  "feature-00008-audit",
+  "feature-00009-cache",
+  "feature-00010-queue",
+  "feature-00011-tracing",
+  "feature-00012-audit",
+  "feature-00013-queue",
+  "feature-00014-auth",
+  "feature-00015-queue",
+  "feature-00016-metrics",
+  "feature-00017-backup",
+  "feature-00018-queue",
+  "feature-00019-tracing",
+  "feature-00020-billing",
+  "feature-00021-backup",
+  "feature-00022-auth",
+  "feature-00023-notify",
+  "feature-00024-audit",
+  "feature-00025-audit",
+  "feature-00026-billing",
+  "feature-00027-cache",
+  "feature-00028-auth",
+  "feature-00029-backup",
+  "feature-00030-search",
+  "feature-00031-search",
+  "feature-00032-tracing",
+  "feature-00033-notify",
+  "feature-00034-auth",
+  "feature-00035-backup",
+  "feature-00036-cache",
+  "feature-00037-metrics",
+  "feature-00038-auth",
+  "feature-00039-search"
+];
+
+limits {
+  rate = 100.0;
+  burst = 250;
+}
+
+servers = [
+  { host = "10.0.0.0"; port = 8000; workers = 1; timeout = 0.50; tls = false; },
+  { host = "10.0.0.1"; port = 8013; workers = 8; timeout = 2.20; tls = true; },
+  { host = "10.0.0.2"; port = 8026; workers = 15; timeout = 3.90; tls = false; },
+  { host = "10.0.0.3"; port = 8039; workers = 6; timeout = 5.60; tls = true; },
+  { host = "10.0.0.4"; port = 8052; workers = 13; timeout = 7.30; tls = false; },
+  { host = "10.0.0.5"; port = 8065; workers = 4; timeout = 9.00; tls = true; },
+  { host = "10.0.0.6"; port = 8078; workers = 11; timeout = 10.70; tls = false; },
+  { host = "10.0.0.7"; port = 8091; workers = 2; timeout = 12.40; tls = true; },
+  { host = "10.0.0.8"; port = 8104; workers = 9; timeout = 14.10; tls = false; },
+  { host = "10.0.0.9"; port = 8117; workers = 16; timeout = 15.80; tls = true; },
+  { host = "10.0.0.10"; port = 8130; workers = 7; timeout = 17.50; tls = false; },
+  { host = "10.0.0.11"; port = 8143; workers = 14; timeout = 19.20; tls = true; },
+  { host = "10.0.0.12"; port = 8156; workers = 5; timeout = 20.90; tls = false; },
+  { host = "10.0.0.13"; port = 8169; workers = 12; timeout = 22.60; tls = true; },
+  { host = "10.0.0.14"; port = 8182; workers = 3; timeout = 24.30; tls = false; },
+  { host = "10.0.0.15"; port = 8195; workers = 10; timeout = 26.00; tls = true; },
+  { host = "10.0.0.16"; port = 8208; workers = 1; timeout = 27.70; tls = false; },
+  { host = "10.0.0.17"; port = 8221; workers = 8; timeout = 29.40; tls = true; },
+  { host = "10.0.0.18"; port = 8234; workers = 15; timeout = 31.10; tls = false; },
+  { host = "10.0.0.19"; port = 8247; workers = 6; timeout = 32.80; tls = true; },
+  { host = "10.0.0.20"; port = 8260; workers = 13; timeout = 34.50; tls = false; },
+  { host = "10.0.0.21"; port = 8273; workers = 4; timeout = 36.20; tls = true; },
+  { host = "10.0.0.22"; port = 8286; workers = 11; timeout = 37.90; tls = false; },
+  { host = "10.0.0.23"; port = 8299; workers = 2; timeout = 39.60; tls = true; },
+  { host = "10.0.0.24"; port = 8312; workers = 9; timeout = 41.30; tls = false; },
+  { host = "10.0.0.25"; port = 8325; workers = 16; timeout = 43.00; tls = true; },
+  { host = "10.0.0.26"; port = 8338; workers = 7; timeout = 44.70; tls = false; },
+  { host = "10.0.0.27"; port = 8351; workers = 14; timeout = 46.40; tls = true; },
+  { host = "10.0.0.28"; port = 8364; workers = 5; timeout = 48.10; tls = false; },
+  { host = "10.0.0.29"; port = 8377; workers = 12; timeout = 49.80; tls = true; }
+];

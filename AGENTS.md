@@ -12,6 +12,7 @@ C++23 library (`orchard::dot`, CMake target `orchard_dot` / alias `orchard::dot`
 - `tools/dotorchard`: the single `dotorchard` CLI (`validate`, `gen`, `lsp`).
 - `tools/gen`: the reusable generator behind `dotorchard gen` (internal `orchard_codegen` target, generates C++ structs and `from_value<T>` overloads).
 - `tools/lsp`: the dependency-free stdio language server behind `dotorchard lsp` (internal `orchard_lsp` target, push diagnostics). Editor clients live in `editors/vscode` (diagnostics + TextMate grammar) and `editors/neovim` (lsp setup + syntax + vimdoc).
+- `benchmarks/`: condensed benchmark record (report, chart, doc-ready numbers, small fixtures) so docs can reference where the test suite took place; the full runnable harness lives at `../dotorchard-benchmark`.
 - `<orchard/dot.hpp>` pulls in the model/load/schema/writer APIs but not the lexer or parser headers. Include those explicitly when needed.
 
 ## Build and run
