@@ -33,6 +33,8 @@
 //! }
 //! ```
 
+mod codegen;
+mod convert;
 mod diagnostic;
 mod lexer;
 mod parser;
@@ -46,6 +48,13 @@ mod validator;
 mod value;
 mod writer;
 
+pub use codegen::{default_root_name, generate_rust, CodegenOptions};
+pub use convert::{
+    load_model, load_model_all, load_model_all_string, load_model_all_string_with_resolver,
+    load_model_all_with_resolver, load_model_string, load_model_string_with_resolver,
+    load_model_with_resolver, mismatch_error, FromValue, LoadedModel, TableBuilder, TableReader,
+    ToValue,
+};
 pub use diagnostic::{
     has_errors, make_error, make_error_msg, make_warning, render, render_all, DiagCode, Diagnostic,
     DiagnosticNote, Severity,
