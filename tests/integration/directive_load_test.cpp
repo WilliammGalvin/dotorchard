@@ -100,8 +100,9 @@ TEST_F(DirectiveLoadTest, SchemaDirectiveResolvesRelativeToDocument) {
 
 TEST_F(DirectiveLoadTest, SchemaDirectiveAcceptsAbsolutePath) {
   write("s.orchard", kSchema);
+  // Forward slashes: native Windows separators would read as escapes.
   const std::string directive =
-      "@schema \"" + (dir / "s.orchard").string() + "\"\nname = \"x\";";
+      "@schema \"" + (dir / "s.orchard").generic_string() + "\"\nname = \"x\";";
   write("doc.orchard", directive);
 
   source_map map;

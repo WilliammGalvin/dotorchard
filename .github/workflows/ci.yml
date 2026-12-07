@@ -47,10 +47,14 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Configure
+        # Sanitizers cover our own code: petal's generator tools do not
+        # build under -fsanitize with this GCC, so the third-party CLI
+        # target is skipped here (its tests are guarded by if(TARGET ...)).
         run: >
           cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug
           -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
           -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          -DORCHARD_DOT_FETCH_PETAL=OFF
 
       - name: Build
         run: cmake --build build-sanitize --parallel

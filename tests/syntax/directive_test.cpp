@@ -52,11 +52,13 @@ TEST(DirectiveLexerTest, LexesCustomDirectiveTags) {
   for (const char *tag : {"foo", "schemajunk", "schema-foo", "no_schema",
                           "contained", "containedx", "Schema", "_private",
                           "cherry2"}) {
-    auto tokens = lexer(std::string("@") + tag, 0).lex();
+    // Keep the text alive: token contents are views into it.
+    const std::string text = std::string("@") + tag;
+    auto tokens = lexer(text, 0).lex();
     ASSERT_TRUE(tokens.has_value()) << tag;
     ASSERT_EQ(tokens->size(), 2u) << tag;
     EXPECT_EQ((*tokens)[0].type, token_type::directive_custom) << tag;
-    EXPECT_EQ((*tokens)[0].content, std::string("@") + tag) << tag;
+    EXPECT_EQ((*tokens)[0].content, text) << tag;
   }
 }
 
