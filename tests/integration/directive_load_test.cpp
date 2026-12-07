@@ -243,8 +243,9 @@ TEST_F(DirectiveLoadTest, StringLoadWithoutDirectiveFails) {
 
 TEST_F(DirectiveLoadTest, StringLoadSchemaDirectiveResolvesAgainstCwd) {
   write("s.orchard", kSchema);
+  // Forward slashes: native Windows separators would read as escapes.
   const std::string text =
-      "@schema \"" + (dir / "s.orchard").string() + "\"\nname = \"x\";";
+      "@schema \"" + (dir / "s.orchard").generic_string() + "\"\nname = \"x\";";
 
   source_map map;
   auto doc = load(map, "<inline>", text);
