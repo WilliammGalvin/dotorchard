@@ -224,11 +224,7 @@ int cmd_validate(const petal::command_context &ctx) {
     if (!doc->warnings.empty())
       std::cerr << dot::render_all(doc->warnings, map);
     if (verbose) {
-      const std::string status =
-          (doc->directive.kind == dot::schema_directive_kind::no_schema)
-              ? "\u2713 valid (no schema)"
-              : "\u2713 schema validated";
-      std::cout << green(status) << '\n';
+      std::cout << green("\u2713 <stdin>") << '\n';
       auto text = dot::write_document(doc->directive, doc->contents);
       if (!text) {
         std::cerr << dot::render(text.error(), map);
@@ -259,11 +255,7 @@ int cmd_validate(const petal::command_context &ctx) {
   if (!doc->warnings.empty())
     std::cerr << dot::render_all(doc->warnings, map);
   if (verbose) {
-    const std::string status =
-        (doc->directive.kind == dot::schema_directive_kind::no_schema)
-            ? "\u2713 valid (no schema)"
-            : "\u2713 schema validated";
-    std::cout << green(status) << '\n';
+    std::cout << green("\u2713 " + input) << '\n';
     auto text = dot::write_document(doc->directive, doc->contents);
     if (!text) {
       std::cerr << dot::render(text.error(), map);
@@ -310,6 +302,17 @@ int cmd_gen(const petal::command_context &ctx) {
   if (!output_path) {
     std::cout << header;
     return 0;
+  }
+
+  const std::filesystem::path parent = output_path->parent_path();
+  if (!parent.empty()) {
+    std::error_code ec;
+    std::filesystem::create_directories(parent, ec);
+    if (ec) {
+      std::cerr << "cannot create output directory: " << parent.string()
+                << ": " << ec.message() << '\n';
+      return 1;
+    }
   }
 
   std::ofstream out(*output_path, std::ios::binary);

@@ -178,7 +178,7 @@ TEST_F(DirectiveLoadTest, NoSchemaIgnoresSibling) {
 }
 
 TEST_F(DirectiveLoadTest, ContainedParsesAsCustomTagAndFailsToLoad) {
-  // `@contained` was removed in 2.0.0: it lexes and parses as an ordinary
+  // `@contained` is no longer supported: it lexes and parses as an ordinary
   // host-defined tag, and `load()` fails closed with `unresolved_directive`
   // (even when a resolver is supplied).
   source_map tokens_map;
@@ -197,7 +197,7 @@ TEST_F(DirectiveLoadTest, ContainedParsesAsCustomTagAndFailsToLoad) {
   ASSERT_FALSE(loaded.error().empty());
   EXPECT_EQ(loaded.error().front().code, diag_code::unresolved_directive);
   EXPECT_NE(loaded.error().front().message.find(
-                "@contained was removed in 2.0.0"),
+                "@contained is no longer supported"),
             std::string::npos);
 
   auto with_resolver =
@@ -212,7 +212,7 @@ TEST_F(DirectiveLoadTest, ContainedParsesAsCustomTagAndFailsToLoad) {
   EXPECT_EQ(with_resolver.error().front().code,
             diag_code::unresolved_directive);
   EXPECT_NE(with_resolver.error().front().message.find(
-                "@contained was removed in 2.0.0"),
+                "@contained is no longer supported"),
             std::string::npos);
 }
 

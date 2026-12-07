@@ -14,13 +14,13 @@ if(TARGET dotorchard)
     SCHEMA ${PROJECT_SOURCE_DIR}/examples/cherry.schema.orchard
     NAME cherry
     NAMESPACE generated
-    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/cherry_model.hpp
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/nested/cherry_model.hpp
     TARGET orchard_generated_cherry)
 
   add_executable(orchard_codegen_consumer consumer.cpp)
   add_dependencies(orchard_codegen_consumer orchard_generated_cherry)
   target_include_directories(orchard_codegen_consumer PRIVATE
-    ${CMAKE_CURRENT_BINARY_DIR})
+    ${CMAKE_CURRENT_BINARY_DIR}/generated/nested)
   target_link_libraries(orchard_codegen_consumer PRIVATE orchard::dot)
   target_compile_features(orchard_codegen_consumer PRIVATE cxx_std_23)
   set_target_properties(orchard_codegen_consumer PROPERTIES

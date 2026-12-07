@@ -2,7 +2,7 @@
 
 Condensed record of the `.orchard` vs JSON vs TOML benchmark runs. The full
 runnable harness (Google Benchmark suite, plot scripts, scale-M/L fixtures,
-regression baseline) lives next door at `../dotorchard-benchmark` and is not
+regression baseline) lives in a separate private repository and is not
 duplicated here — only what the docs need to reference.
 
 ## Where the test suite took place
@@ -45,15 +45,20 @@ work performed with parser speed.
 
 `fixtures/` holds the small-tier inputs the headline numbers were measured
 on (`config.*`, `scale-s.*`, plus both schemas). Scale-M/L fixtures stay in
-the sibling harness only.
+the private harness only.
 
 > **Historical note:** these inputs are the exact December-2026 snapshots
-> the runs measured. Their schemas use the pre-1.0 `fields { ... }`
-> wrapper syntax, which the current 1.0 loader rejects — they are evidence
-> of what was measured, not current-format examples. See the repo-root
-> `examples/` and `tests/` directories for the current format.
+> the runs measured. Their schemas use the removed `fields { ... }` wrapper
+> syntax, which the current loader rejects — they are evidence of what was
+> measured, not current-format examples. See the repo-root `examples/` and
+> `tests/` directories for the current format.
 
 ## Reproduce
+
+The committed `fixtures/` are the public record for the config and S rows.
+The scale-M/L fixtures and the full multi-backend harness are kept in a
+separate private repository, so those runs cannot be reproduced from this
+checkout alone. If you have access to the harness:
 
 ```sh
 cd ../dotorchard-benchmark

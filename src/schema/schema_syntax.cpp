@@ -92,7 +92,7 @@ private:
       if (key_token.content == "fields" && _at(token_type::left_brace))
         return std::unexpected(make_error(
             diag_code::invalid_schema, key_token.span,
-            "the 'fields' wrapper was removed in 2.0.0; declare fields at "
+            "the 'fields' wrapper is no longer supported; declare fields at "
             "the top level of the schema file"));
 
       if (key_token.content == "pub") {

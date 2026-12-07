@@ -55,7 +55,10 @@ function(orchard_dot_generate_header out_var)
 
   if(NOT ARG_OUTPUT)
     set(ARG_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${ARG_NAME}.hpp")
+  elseif(NOT IS_ABSOLUTE "${ARG_OUTPUT}")
+    set(ARG_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${ARG_OUTPUT}")
   endif()
+  get_filename_component(output_dir "${ARG_OUTPUT}" DIRECTORY)
 
   if(NOT ARG_TARGET)
     set(ARG_TARGET "orchard_dot_generate_${ARG_NAME}")
@@ -68,6 +71,7 @@ function(orchard_dot_generate_header out_var)
 
   add_custom_command(
     OUTPUT "${ARG_OUTPUT}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${output_dir}"
     COMMAND "${gen_target}" gen "${schema}"
             --name "${ARG_NAME}"
             ${namespace_args}

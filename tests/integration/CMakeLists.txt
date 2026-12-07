@@ -64,7 +64,15 @@ if(TARGET dotorchard)
     COMMAND $<TARGET_FILE:dotorchard> validate --verbose
             ${PROJECT_SOURCE_DIR}/examples/cherry.orchard)
   set_tests_properties(dotorchard_cli_validate_verbose PROPERTIES
-    PASS_REGULAR_EXPRESSION "name = \"cherry\"")
+    PASS_REGULAR_EXPRESSION "cherry\\.orchard")
+
+  add_test(NAME dotorchard_cli_validate_stdin_verbose
+    COMMAND ${CMAKE_COMMAND}
+            -DDOTORCHARD=$<TARGET_FILE:dotorchard>
+            -DDOCUMENT=${PROJECT_SOURCE_DIR}/examples/notes.orchard
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/stdin_verbose.cmake)
+  set_tests_properties(dotorchard_cli_validate_stdin_verbose PROPERTIES
+    PASS_REGULAR_EXPRESSION "<stdin>")
 
   add_test(NAME dotorchard_cli_validate_verbose_schema
     COMMAND $<TARGET_FILE:dotorchard> validate -v
@@ -107,4 +115,9 @@ if(TARGET dotorchard)
             ${PROJECT_SOURCE_DIR}/tests/schema/project.schema.orchard)
   set_tests_properties(dotorchard_cli_gen_smoke PROPERTIES
     PASS_REGULAR_EXPRESSION "struct project")
+
+  add_test(NAME dotorchard_cli_gen_nested_output
+    COMMAND $<TARGET_FILE:dotorchard> gen
+            -o ${CMAKE_CURRENT_BINARY_DIR}/cli-gen-nested/cherry.hpp
+            ${PROJECT_SOURCE_DIR}/examples/cherry.schema.orchard)
 endif()

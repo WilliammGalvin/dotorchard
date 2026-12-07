@@ -148,7 +148,7 @@ TEST(SchemaTest, RejectsFieldsWrapper) {
 
   ASSERT_FALSE(s.has_value());
   EXPECT_EQ(s.error().front().code, diag_code::invalid_schema);
-  EXPECT_NE(s.error().front().message.find("removed in 2.0.0"),
+  EXPECT_NE(s.error().front().message.find("no longer supported"),
             std::string::npos);
 }
 

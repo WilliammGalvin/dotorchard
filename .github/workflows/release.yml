@@ -42,8 +42,11 @@ jobs:
       - name: Smoke test
         run: |
           ./build-release/tools/dotorchard/dotorchard --help
+          ./build-release/tools/dotorchard/dotorchard help lsp
           ./build-release/tools/dotorchard/dotorchard version
           ./build-release/tools/dotorchard/dotorchard validate examples/cherry.orchard
+          ./build-release/tools/dotorchard/dotorchard validate -v examples/cherry.orchard
+          ./build-release/tools/dotorchard/dotorchard gen -o build-release/nested/cherry.hpp examples/cherry.schema.orchard
 
       - name: Package
         run: |

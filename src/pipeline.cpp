@@ -111,7 +111,7 @@ resolve(source_map &map, token_list tokens, const file_path &base,
     if (directive.tag == "contained")
       return std::unexpected(single(make_error(
           diag_code::unresolved_directive, directive.span,
-          "@contained was removed in 2.0.0; move the embedded schema to a "
+          "@contained is no longer supported; move the embedded schema to a "
           ".schema.orchard file")));
     if (!resolve_custom || !*resolve_custom)
       return std::unexpected(single(make_error(

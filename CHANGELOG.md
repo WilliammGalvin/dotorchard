@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.1 - 2026-12-07
+
+### Changed
+
+- `dotorchard validate -v` now prints `✓ <path>` (or `✓ <stdin>`) for
+  document status, matching recursive mode; schema output stays
+  `✓ <path>: valid schema`.
+- `dotorchard help lsp` uses a vertical layout.
+- Removed-feature diagnostics for the `fields` wrapper and `@contained` no
+  longer name a release version.
+
+### Fixed
+
+- `dotorchard gen -o` and `orchard_dot_generate_header()` create missing
+  parent directories instead of failing to open the output file.
+
 ## 1.0.0 - 2026-12-07
 
 Version numbering was reset to 1.0.0 alongside the unified `dotorchard`
