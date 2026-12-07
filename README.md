@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/WilliammGalvin/dotorchard/actions/workflows/ci.yml/badge.svg)](https://github.com/WilliammGalvin/dotorchard/actions/workflows/ci.yml)
 
-dot.orchard is a configuration format and a dependency-free C++23 library for
+dot.orchard is a configuration format and a C++23 library for
 parsing, validating, and writing `.orchard` files. I built it for project
 manifests, where a misspelled setting should fail at startup instead of going
 unnoticed.
@@ -10,6 +10,8 @@ unnoticed.
 The loader requires a schema unless the document explicitly opts out.
 It fills in defaults and reports validation errors together, with source
 locations. The same schema can generate the C++ structs your application uses.
+
+For full detailed documentation, visit [here](https://dotorchard-docs.vercel.app/).
 
 ## What validation looks like
 
