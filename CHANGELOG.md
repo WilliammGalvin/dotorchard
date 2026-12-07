@@ -35,6 +35,11 @@ CLI; pre-reset history is preserved below for reference.
   under a directory (schemas as schemas) with a `N files validated` /
   `M of N files invalid` summary; `-l/--levels N` caps directory levels
   (1 = top dir only, implies `-r`).
+- Pure-Rust `dotorchard` crate 1.0.0 under `bindings/rust` (edition 2021,
+  standard library only, MSRV 1.70+), at parity with the C++ library:
+  lexer/parser/validator/loader/writer/diagnostics, typed models
+  (`FromValue`/`ToValue`, `TableReader`/`TableBuilder`), and schema-driven
+  Rust code generation (`generate_rust`).
 
 ## 2.0.0 - 2026-12-06
 
