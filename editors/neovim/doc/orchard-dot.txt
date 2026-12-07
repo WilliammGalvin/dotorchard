@@ -1,17 +1,17 @@
 *orchard-dot*  Neovim plugin for `.orchard` files
 
-The plugin wires `.orchard` buffers to the `orchard-dot-lsp` language
+The plugin wires `.orchard` buffers to the `dotorchard` language
 server over Neovim's built-in LSP client and provides Vim syntax
 highlighting. It has no dependencies beyond Neovim itself.
 
 REQUIREMENTS                                     *orchard-dot-requirements*
 
 - Neovim 0.11 or newer (the plugin uses |vim.lsp| and |vim.fs.root|).
-- The `orchard-dot-lsp` server binary on your `PATH`, or a custom
+- The `dotorchard` server binary on your `PATH`, or a custom
   command passed via |orchard-dot-setup| `cmd`.
 
 Build and install the server from this repository; `cmake --install`
-places `orchard-dot-lsp` on your `PATH`.
+places `dotorchard` on your `PATH`.
 
 SETUP                                                 *orchard-dot-setup*
 
@@ -32,7 +32,7 @@ filetype and, unless disabled, starts the language server whenever an
 `orchard` buffer is opened: >
 
   require("orchard-dot").setup({
-    cmd = { "orchard-dot-lsp" },
+    cmd = { "dotorchard", "lsp" },
   })
 <
 Filetype detection also lives in `plugin/orchard-dot.lua`, so
@@ -41,12 +41,12 @@ highlighting works even when `setup()` is never called.
 OPTIONS                                             *orchard-dot-options*
 
                                                 *orchard-dot-options-cmd*
-cmd (default: `{ "orchard-dot-lsp" }`)
+cmd (default: `{ "dotorchard", "lsp" }`)
   Command used to launch the server, passed straight to |vim.lsp.start|
   as `cmd`. Use it when the binary is not on `PATH` or needs flags: >
 
     require("orchard-dot").setup({
-      cmd = { "/opt/orchard/bin/orchard-dot-lsp", "--stdio" },
+      cmd = { "/opt/dotorchard/bin/dotorchard", "lsp" },
     })
 <
                                           *orchard-dot-options-root_dir*
@@ -67,7 +67,7 @@ autostart (default: `true`)
 
     require("orchard-dot").setup({ autostart = false })
     -- later, for the current buffer:
-    vim.lsp.start({ name = "orchard-dot", cmd = { "orchard-dot-lsp" } })
+    vim.lsp.start({ name = "orchard-dot", cmd = { "dotorchard", "lsp" } })
 <
 On Neovim older than 0.11, where |vim.lsp| is unavailable, `setup()`
 shows an error naming the minimum version instead of failing

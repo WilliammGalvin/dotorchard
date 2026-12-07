@@ -1,4 +1,4 @@
--- orchard-dot.nvim entry point: filetype wiring plus `orchard-dot-lsp` startup.
+-- orchard-dot.nvim entry point: filetype wiring plus `dotorchard lsp` startup.
 --
 -- Usage with a plugin manager (lazy.nvim):
 --
@@ -6,7 +6,7 @@
 --
 -- or explicitly:
 --
---   require("orchard-dot").setup({ cmd = { "orchard-dot-lsp" } })
+--   require("orchard-dot").setup({ cmd = { "dotorchard", "lsp" } })
 
 local M = {}
 
@@ -24,7 +24,7 @@ end
 
 --- Start (or attach to) the orchard-dot language server for one buffer.
 ---@param bufnr integer
----@param cmd string[] server command, e.g. `{ "orchard-dot-lsp" }`
+---@param cmd string[] server command, e.g. `{ "dotorchard", "lsp" }`
 ---@param root_dir string
 local function start_server(bufnr, cmd, root_dir)
   vim.lsp.start({
@@ -38,7 +38,7 @@ end
 --- Configure the plugin.
 ---
 --- All fields are optional:
----   cmd       server command (default `{ "orchard-dot-lsp" }`)
+---   cmd       server command (default `{ "dotorchard", "lsp" }`)
 ---   root_dir  project root (default: nearest `.git` ancestor, else cwd)
 ---   autostart start the server on `FileType orchard` (default `true`)
 ---@param opts table|nil
@@ -52,7 +52,7 @@ function M.setup(opts)
   end
 
   opts = opts or {}
-  local cmd = opts.cmd or { "orchard-dot-lsp" }
+  local cmd = opts.cmd or { "dotorchard", "lsp" }
   local root_dir = opts.root_dir or default_root_dir()
   local autostart = opts.autostart
   if autostart == nil then

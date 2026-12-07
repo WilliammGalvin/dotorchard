@@ -1,16 +1,16 @@
 # dot.orchard (VSCode extension)
 
 Language support for the `.orchard` config format: syntax highlighting plus
-live diagnostics from the `orchard-dot-lsp` language server.
+live diagnostics from the `dotorchard` language server.
 
 ## Requirements
 
-The `orchard-dot-lsp` stdio language server binary must be available. Either
+The `dotorchard` stdio language server binary must be available. Either
 put it on your `PATH`, or point the `orchardDotLsp.serverPath` setting at it:
 
 ```json
 {
-  "orchardDotLsp.serverPath": "/path/to/orchard-dot-lsp"
+  "orchardDotLsp.serverPath": "/path/to/dotorchard"
 }
 ```
 
@@ -24,7 +24,7 @@ diagnostics stay on everywhere.
 
 - TextMate grammar (`source.orchard`) for comments, directives, strings,
   numbers, booleans, keys, sections, and punctuation.
-- Starts `orchard-dot-lsp` over stdio and forwards open/change/save events;
+- Starts `dotorchard lsp` over stdio and forwards open/change/save events;
   server `publishDiagnostics` appear as editor squiggles.
 - Shows a one-time warning if the server process fails to spawn.
 

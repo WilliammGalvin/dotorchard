@@ -35,5 +35,5 @@ Things to try:
 - Import `{ does_not_exist }` from `common`: the schema fails with the
   missing name underlined.
 - Make two schemas import each other: `import_cycle` with the chain noted.
-- Open `fleet.orchard` in VS Code or Neovim with `orchard-dot-lsp`
+- Open `fleet.orchard` in VS Code or Neovim with `dotorchard lsp`
   running: the same diagnostics appear as squiggles while you type.

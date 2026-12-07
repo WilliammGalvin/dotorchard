@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build-posix:
+    name: ${{ matrix.os }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux-x86_64
+            runner: ubuntu-latest
+            arch: x86_64
+          - os: linux-aarch64
+            runner: ubuntu-24.04-arm
+            arch: aarch64
+          - os: macos-arm64
+            runner: macos-latest
+            arch: arm64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: >
+          cmake -S . -B build-release
+          -DCMAKE_BUILD_TYPE=Release
+          -DORCHARD_DOT_BUILD_TESTS=OFF
+          -DORCHARD_DOT_BUILD_EXAMPLES=OFF
+          -DORCHARD_DOT_BUILD_TOOLS=ON
+
+      - name: Build dotorchard
+        run: cmake --build build-release --config Release --target dotorchard --parallel
+
+      - name: Smoke test
+        run: |
+          ./build-release/tools/dotorchard/dotorchard --help
+          ./build-release/tools/dotorchard/dotorchard version
+          ./build-release/tools/dotorchard/dotorchard validate examples/cherry.orchard
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp build-release/tools/dotorchard/dotorchard dist/dotorchard
+          tar -czf dotorchard-${{ matrix.os }}.tar.gz -C dist dotorchard
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dotorchard-${{ matrix.os }}
+          path: dotorchard-${{ matrix.os }}.tar.gz
+
+  release:
+    name: Publish release
+    needs: [build-posix]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/**/*.tar.gz
+          generate_release_notes: true

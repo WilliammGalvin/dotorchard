@@ -1,19 +1,19 @@
 # orchard-dot.nvim
 
 Neovim plugin for [dot.orchard](../../../README.md) `.orchard` files.
-It starts the `orchard-dot-lsp` language server via Neovim's built-in
+It starts the `dotorchard` language server via Neovim's built-in
 LSP client and adds Vim syntax highlighting. No dependencies beyond
 Neovim 0.11+ itself: no plenary, no external plugins.
 
 ## Requirements
 
 - Neovim 0.11 or newer.
-- The `orchard-dot-lsp` server binary on your `PATH`, or pass its
+- The `dotorchard` server binary on your `PATH`, or pass its
   location through `setup({ cmd = ... })`.
 
 ## Server acquisition
 
-Build from this repository; installing puts `orchard-dot-lsp` on
+Build from this repository; installing puts `dotorchard` on
 your `PATH`:
 
 ```sh
@@ -22,8 +22,8 @@ cmake --build build
 cmake --install build --prefix ~/.local
 ```
 
-Then confirm Neovim can see it: `exepath("orchard-dot-lsp")` or
-`which orchard-dot-lsp` in a shell.
+Then confirm Neovim can see it: `exepath("dotorchard")` or
+`which dotorchard` in a shell.
 
 ## Install
 
@@ -73,7 +73,7 @@ works even if you never call `setup()`.
 
 ```lua
 require("orchard-dot").setup({
-  cmd = { "orchard-dot-lsp" }, -- server command (string list, as for vim.lsp.start)
+  cmd = { "dotorchard", "lsp" }, -- server command (string list, as for vim.lsp.start)
   -- root_dir = "/srv/cherry", -- default: nearest `.git` ancestor, else cwd
   autostart = true,            -- start the server on FileType orchard
 })
@@ -81,7 +81,7 @@ require("orchard-dot").setup({
 
 | Option      | Default                                            | Meaning                                                      |
 | ----------- | -------------------------------------------------- | ------------------------------------------------------------ |
-| `cmd`       | `{ "orchard-dot-lsp" }`                            | Server command passed to `vim.lsp.start`.                    |
+| `cmd`       | `{ "dotorchard", "lsp" }`                            | Server command passed to `vim.lsp.start`.                    |
 | `root_dir`  | `vim.fs.root(0, { ".git" })` or `vim.fn.getcwd()` | Project root handed to `vim.lsp.start`.                      |
 | `autostart` | `true`                                             | Start the server once per `orchard` buffer; `false` leaves startup to you. |
 

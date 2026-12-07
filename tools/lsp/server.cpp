@@ -17,8 +17,8 @@ namespace {
 
 namespace dot = orchard::dot;
 
-constexpr std::string_view kServerName = "orchard-dot-lsp";
-constexpr std::string_view kDiagnosticSource = "orchard-dot";
+constexpr std::string_view kServerName = "dotorchard";
+constexpr std::string_view kDiagnosticSource = "dotorchard";
 
 bool starts_with(std::string_view text, std::string_view prefix) {
   return text.size() >= prefix.size() &&
@@ -524,7 +524,7 @@ std::vector<std::string> Server::on_notification(const JsonValue &message) {
 std::vector<std::string> Server::handle(const std::string &body) {
   auto parsed = parse_json(body);
   if (!parsed) {
-    std::fputs(("orchard-dot-lsp: " + parsed.error() + "\n").c_str(), stderr);
+    std::fputs(("dotorchard: " + parsed.error() + "\n").c_str(), stderr);
     return {dump_json(make_error(JsonValue::null(), -32700, "Parse error"))};
   }
 

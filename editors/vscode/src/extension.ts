@@ -25,18 +25,18 @@ function showSpawnWarningOnce(serverPath: string): void {
   }
   spawnWarningShown = true;
   void vscode.window.showWarningMessage(
-    `dot.orchard: failed to start the language server '${serverPath}'. ` +
-      `Make sure orchard-dot-lsp is on your PATH or set the 'orchardDotLsp.serverPath' setting.`,
+    `dot.orchard: failed to start the language server '${serverPath} lsp'. ` +
+      `Make sure dotorchard is on your PATH or set the 'orchardDotLsp.serverPath' setting.`,
   );
 }
 
 export function activate(context: vscode.ExtensionContext): void {
   const config = vscode.workspace.getConfiguration('orchardDotLsp');
-  const serverPath = config.get<string>('serverPath', 'orchard-dot-lsp');
+  const serverPath = config.get<string>('serverPath', 'dotorchard');
   const trace = config.get<string>('trace', 'off');
 
   const serverOptions: ServerOptions = {
-    args: [],
+    args: ['lsp'],
     command: serverPath,
     transport: TransportKind.stdio,
   };

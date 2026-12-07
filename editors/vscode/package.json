@@ -44,8 +44,8 @@
       "properties": {
         "orchardDotLsp.serverPath": {
           "type": "string",
-          "default": "orchard-dot-lsp",
-          "description": "Path to the orchard-dot-lsp language server binary."
+          "default": "dotorchard",
+          "description": "Path to the dotorchard binary (started as 'dotorchard lsp')."
         },
         "orchardDotLsp.trace": {
           "type": "string",

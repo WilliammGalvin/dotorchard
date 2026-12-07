@@ -1,19 +1,41 @@
-# orchard command-line interface, declared for petal codegen.
+# dotorchard command-line interface, declared for petal codegen.
 # Keep `version` in sync with orchard::dot::version_string.
 @cli
-name = "orchard";
-namespace = "orchard_cli";
+name = "dotorchard";
 description = "Validate .orchard documents and schemas; generate C++ structs.";
-version = "2.0.0";
+version = "1.0.0";
+
+help {
+  layout = "auto";
+}
 
 commands = [
   {
     name = "validate";
-    description = "Validate a document or schema (silent on success)";
+    description = "Validate a document, schema, or directory tree";
+    options = [
+      {
+        long = "verbose";
+        short = "v";
+        description = "Print the loaded document (one line per file with -r)";
+      },
+      {
+        long = "recursive";
+        short = "r";
+        description = "Validate every .orchard file under path";
+      },
+      {
+        long = "levels";
+        short = "l";
+        description = "With -r, visit N directory levels (1 = top dir only; implies -r)";
+        value_name = "N";
+        takes_value = true;
+      },
+    ];
     positionals = [
       {
         name = "path";
-        description = "Document, *.schema.orchard file, or - for stdin";
+        description = "Document, schema, directory, or - for stdin";
         required = true;
       },
     ];
@@ -47,6 +69,16 @@ commands = [
         name = "schema";
         description = "Schema file";
         required = true;
+      },
+    ];
+  },
+  {
+    name = "lsp";
+    description = "Run the language server on stdio";
+    options = [
+      {
+        long = "stdio";
+        description = "Use stdio transport (default; accepted for LSP clients)";
       },
     ];
   },

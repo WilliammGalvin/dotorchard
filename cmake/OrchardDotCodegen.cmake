@@ -6,7 +6,7 @@
 #   SCHEMA <path>      Schema file (.orchard). Relative paths resolve
 #                      against CMAKE_CURRENT_SOURCE_DIR.
 #   [NAME <root>]      Root struct name (default: schema file stem with a
-#                      trailing ".schema" removed, matching orchard-dot-gen).
+#                      trailing ".schema" removed, matching `dotorchard gen`).
 #   [NAMESPACE <ns>]   Generated namespace (default: none).
 #   [OUTPUT <path>]    Output header (default:
 #                      ${CMAKE_CURRENT_BINARY_DIR}/<NAME>.hpp).
@@ -14,9 +14,9 @@
 #                      (default: orchard_dot_generate_<NAME>; must be unique).
 # )
 #
-# Requires an orchard-dot-gen executable target: orchard_dot_gen in a
+# Requires the `dotorchard` executable target: dotorchard in a
 # FetchContent/add_subdirectory build with ORCHARD_DOT_BUILD_TOOLS=ON, or
-# orchard::orchard_dot_gen from an installed orchard-dot package.
+# orchard::dotorchard from an installed orchard-dot package.
 # Sets <out-var> to the header path in the calling scope.
 #
 # Just build: list the header among your target's sources (or order the
@@ -34,12 +34,12 @@ function(orchard_dot_generate_header out_var)
     message(FATAL_ERROR "orchard_dot_generate_header: SCHEMA is required")
   endif()
 
-  if(TARGET orchard_dot_gen)
-    set(gen_target orchard_dot_gen)
-  elseif(TARGET orchard::orchard_dot_gen)
-    set(gen_target orchard::orchard_dot_gen)
+  if(TARGET dotorchard)
+    set(gen_target dotorchard)
+  elseif(TARGET orchard::dotorchard)
+    set(gen_target orchard::dotorchard)
   else()
-    message(FATAL_ERROR "orchard_dot_generate_header: no orchard-dot-gen executable target found (set ORCHARD_DOT_BUILD_TOOLS=ON)")
+    message(FATAL_ERROR "orchard_dot_generate_header: no dotorchard executable target found (set ORCHARD_DOT_BUILD_TOOLS=ON)")
   endif()
 
   if(IS_ABSOLUTE "${ARG_SCHEMA}")
@@ -68,7 +68,7 @@ function(orchard_dot_generate_header out_var)
 
   add_custom_command(
     OUTPUT "${ARG_OUTPUT}"
-    COMMAND "${gen_target}" "${schema}"
+    COMMAND "${gen_target}" gen "${schema}"
             --name "${ARG_NAME}"
             ${namespace_args}
             --output "${ARG_OUTPUT}"

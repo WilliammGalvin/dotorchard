@@ -62,7 +62,7 @@ using convert_result_all = std::expected<T, diagnostics>;
 ///
 /// Dispatches to the `from_value(tag<T>{}, v)` overload found by ADL, so
 /// custom structs participate automatically. Built-ins are provided in this
-/// header; `orchard-dot-gen` emits overloads for schema-generated structs.
+/// header; `dotorchard gen` emits overloads for schema-generated structs.
 ///
 /// \tparam T Destination type.
 /// \param v Source value (its span is used for error locations).

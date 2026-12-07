@@ -46,8 +46,8 @@ Validate the whole project (from the repository root):
 ./build/examples/example --check examples/harbor/services/api.orchard
 ```
 
-Or with the installed CLI (see `orchard validate --help`):
+Or with the installed CLI:
 
 ```sh
-orchard validate examples/harbor/fleet.orchard
+dotorchard validate examples/harbor/fleet.orchard
 ```

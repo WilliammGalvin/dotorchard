@@ -60,11 +60,13 @@ when given `-` instead of a path. Add `--check` to check the document
 without printing it. See [examples](examples/README.md) for each way to
 load a document.
 
-For everyday use, install the `orchard` CLI (`cmake --install build`;
-requires petal — point `PETAL_SOURCE_DIR` at a checkout or install petal
-first) and validate with `orchard validate <file.orchard>` (documents and
-`*.schema.orchard` schemas alike, silent on success) or generate headers
-with `orchard gen`.
+For everyday use, install `dotorchard` (`cmake --install build`; petal-powered
+and POSIX-only — petal is fetched automatically, or point `PETAL_SOURCE_DIR`
+at a checkout) and validate
+with `dotorchard validate <file.orchard>` (documents and `*.schema.orchard`
+schemas alike, silent on success; `-v`/`--verbose` prints the loaded document,
+or `<path>: valid schema` for schemas) or generate headers with
+`dotorchard gen`. Run `dotorchard lsp` to start the language server.
 
 ## Use in C++
 
@@ -101,7 +103,7 @@ through `load()`.
 
 ### Generate a typed model
 
-`orchard-dot-gen` produces C++ structs and converters from a schema. Required
+`dotorchard gen` produces C++ structs and converters from a schema. Required
 fields become members, optional fields become `std::optional`, and tables
 get their own structs. Enable `ORCHARD_DOT_BUILD_TOOLS` before
 `add_subdirectory` if you're building the library as a dependency.
@@ -132,7 +134,7 @@ std::cout << result->model.version << '\n';
 ```
 
 For a one-off header, run
-`orchard-dot-gen cherry.schema.orchard --namespace cherry_model -o cherry.hpp`.
+`dotorchard gen cherry.schema.orchard --namespace cherry_model -o cherry.hpp`.
 
 For your own structs, provide a `from_value(tag<T>, const value&)` overload.
 See [`table_reader`](include/orchard/dot/model/convert.hpp) for an example and
@@ -221,7 +223,7 @@ uses those spans to point to a bad value or an unknown key without searching
 the file again. Tables preserve insertion order for serialization, while
 loaded documents provide a sorted view for traversal. The generator is a
 separate build-time tool; applications link only the library. A
-dependency-free language server (`orchard-dot-lsp`, in `tools/lsp`) serves
+dependency-free language server (`dotorchard lsp`, in `tools/`) serves
 live diagnostics to the VSCode and Neovim clients in `editors/`.
 
 [Compatibility policy](COMPATIBILITY.md) · [Release history](CHANGELOG.md) ·
