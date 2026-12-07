@@ -1,0 +1,16 @@
+[package]
+name = "dotorchard"
+version = "1.0.0"
+edition = "2021"
+description = "Parser, writer, and schema validator for the .orchard config format"
+license = "MIT"
+repository = "https://github.com/WilliammGalvin/dotorchard"
+keywords = ["config", "parser", "validator", "orchard"]
+categories = ["parsing", "config"]
+
+[lib]
+name = "dotorchard"
+path = "src/lib.rs"
+
+[profile.release]
+lto = false

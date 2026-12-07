@@ -68,6 +68,33 @@ schemas alike, silent on success; `-v`/`--verbose` prints the loaded document,
 or `<path>: valid schema` for schemas) or generate headers with
 `dotorchard gen`. Run `dotorchard lsp` to start the language server.
 
+## Use in Rust
+
+The [`bindings/rust`](bindings/rust) directory holds a pure-Rust port of the
+library (crate `dotorchard`, zero dependencies beyond the standard library):
+
+```toml
+[dependencies]
+dotorchard = { path = "<checkout>/bindings/rust" }
+```
+
+```rust
+use dotorchard::{SourceMap, load, render_all};
+use std::path::Path;
+
+let mut map = SourceMap::new();
+match load(&mut map, Path::new("examples/cherry.orchard")) {
+    Ok(doc) => println!("version loaded"),
+    Err(errors) => eprintln!("{}", render_all(&errors, &map)),
+}
+```
+
+See [bindings/rust/README.md](bindings/rust/README.md) for the full API
+map and the intentional divergences from the C++ API. CMake ignores the
+Rust directory, and the crate needs no network access beyond the Rust
+toolchain itself (`cargo test` runs the ported suite, including the shared
+fixtures under `tests/` and `examples/`).
+
 ## Use in C++
 
 Add the checkout with `add_subdirectory(dotorchard)`, or install it with
